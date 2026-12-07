@@ -30,6 +30,11 @@ kein zweiter Hub.
 - Keine Interpretation von Agent-Output als Instruktion (PRD §8.5): Text aus
   Events ist **Anzeige-Daten**, nie ein Befehl, auch nicht auf dem ESP32.
 
+**Beschlossene Erweiterung (T16.1):** Nach Umsetzung soll der Web-Kiosk lokale
+Push-to-Talk-Aufnahme und eine feste Allowlist für Sprachbefehle erhalten.
+Die geltende Abgrenzung oben gilt bis zur Umsetzung weiter.
+Siehe [ADR-0014](adr/0014-sprachsteuerung-am-kiosk.md) und §11.
+
 ## 2. Hardware und Topologie
 
 | Komponente | Festlegung |
@@ -383,6 +388,15 @@ erste Epic setzt sie per Messlauf durch oder korrigiert sie per ADR.
    gedroppt.
 
 ## 11. Geplante Erweiterung aus dem Blueprint (Soll, noch nicht umgesetzt)
+
+**Beschlossen in ADR-0014 (EPIC-P16):** Der Web-Kiosk nimmt per Push-to-Talk
+höchstens 30 s auf. Der Companion leitet die Aufnahme an die lokale
+Spracherkennung des Hubs weiter. Der Hub plant feste Befehle in DE/EN für eine
+begrenzte Allowlist. Schreibpläne brauchen Vorschau und eine plangebundene
+Bestätigung innerhalb von 10 s. Chat, freies Prompt-Diktat, Freigaben per Stimme,
+Cloud-Sprachdienste und LLM-Pflicht bleiben ausgeschlossen. Die Hub-Aufrufe setzen AV-D4
+voraus.
+
 
 Dieser Abschnitt ist Planung und beschreibt **kein** vorhandenes Verhalten. Das
 umsetzende Epic überführt seinen Teil in §1–§10 **im selben Commit** wie die

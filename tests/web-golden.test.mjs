@@ -26,7 +26,11 @@ function geo(over = {}) {
     buttons: [{ id: "menu-btn", w: 96, h: 45 }],
     takeOpen: false,
     menuOpen: false,
+    menuBtnDisabled: false,
+    shown: {},
+    hidden: {},
     footerHitInTake: false,
+    activeId: null,
     take: r(0, 0, 0, 0),
     menu: r(0, 0, 0, 0),
     ...over,
@@ -78,6 +82,37 @@ test("T16.2 rules: offene Freigabe liegt über dem Footer (Vorrang, AC-P16-10)",
   assert.deepEqual(checkGeometry(geo({ takeOpen: true, take: { x: 0, y: 100, w: 412, h: 700 }, footerHitInTake: true }), { takeOpen: true }), ["Freigabe-Fläche füllt nicht den Viewport"]);
   assert.deepEqual(checkGeometry(geo({ takeOpen: false }), { takeOpen: true }), ["Freigabe sollte offen sein, ist aber zu"]);
   assert.deepEqual(checkGeometry(geo({ takeOpen: true }), { takeOpen: false }), ["Freigabe sollte zu sein, ist aber offen"]);
+});
+
+// --- T16.3: Menü-Blatt offen/zu, Fokus-Reihenfolge, Taste bei wartender Freigabe
+test("T16.3 rules: Blatt offen/zu und Fokus dort, wo die Fokus-Reihenfolge ihn haben will", () => {
+  const sheet = { x: 0, y: 575, w: 412, h: 340 };
+  const open = geo({ menuOpen: true, menu: sheet, activeId: "menu-tutorial" });
+  assert.deepEqual(checkGeometry(open, { menuOpen: true, activeId: "menu-tutorial" }), []);
+  assert.deepEqual(checkGeometry(geo(), { menuOpen: true }), ["Menü sollte offen sein, ist aber zu"]);
+  assert.deepEqual(checkGeometry(open, { menuOpen: false }), ["Menü sollte zu sein, ist aber offen"]);
+  assert.deepEqual(checkGeometry(open, { menuOpen: true, activeId: "menu-back" }), ["Fokus liegt auf „menu-tutorial“, erwartet „menu-back“"]);
+  assert.deepEqual(checkGeometry(geo({ menuOpen: true, activeId: null }), { menuOpen: true, activeId: "menu-back" }), ["Fokus liegt auf „nichts“, erwartet „menu-back“"]);
+  assert.deepEqual(checkGeometry(geo({ menuOpen: true, menu: sheet, activeId: null }), { menuOpen: true }), [], "ohne Erwartung wird der Fokus nicht gerügt");
+});
+
+test("T16.3 rules: Blatt bleibt im Viewport; bei wartender Freigabe ist die Menü-Taste inaktiv und das Blatt zu", () => {
+  const open = (over) => geo({ menuOpen: true, menu: { x: 0, y: 575, w: 412, h: 340 }, ...over });
+  assert.deepEqual(checkGeometry(open({ menu: { x: 0, y: 300, w: 412, h: 700 } }), { menuOpen: true }), ["Menü-Blatt ragt aus den Viewport"]);
+  assert.deepEqual(checkGeometry(open({ menuBtnDisabled: true }), { menuOpen: true }), []);
+  const blocked = geo({ takeOpen: false, menuBtnDisabled: true });
+  assert.deepEqual(checkGeometry(blocked, { takeOpen: false, menuOpen: false, menuBtnDisabled: true }), []);
+  assert.deepEqual(checkGeometry(geo({ menuBtnDisabled: false }), { menuBtnDisabled: true }), ["Menü-Taste ist aktiv, obwohl eine Freigabe wartet"]);
+});
+
+test("T16.3 rules: was ein Fall verlangt (sichtbar/verborgen) ist messbar — das Panel ersetzt die Liste", () => {
+  const menuList = geo({ menuOpen: true, menu: { x: 0, y: 575, w: 412, h: 340 }, shown: { "#menu-entries": true }, hidden: { "#menu-help": true } });
+  assert.deepEqual(checkGeometry(menuList, { shown: ["#menu-entries"], hidden: ["#menu-help"] }), []);
+  // Blatt zeigt die Hilfe, aber die Liste ist noch da (hidden von display:flex überstimmt)
+  const both = geo({ menuOpen: true, menu: { x: 0, y: 575, w: 412, h: 340 }, shown: { "#menu-help": true, "#menu-entries": true }, hidden: {} });
+  assert.deepEqual(checkGeometry(both, { shown: ["#menu-help"], hidden: ["#menu-entries"] }), ["#menu-entries sollte verborgen sein, ist aber sichtbar"]);
+  const neither = geo({ menuOpen: true, menu: { x: 0, y: 575, w: 412, h: 340 }, shown: {}, hidden: { "#menu-help": true, "#menu-entries": true } });
+  assert.deepEqual(checkGeometry(neither, { shown: ["#menu-help"] }), ["#menu-help sollte sichtbar sein, ist aber verborgen"]);
 });
 
 // --- Pixelvergleich mit Masken ----------------------------------------------

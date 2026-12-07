@@ -37,11 +37,11 @@ test("T16.2: Footer überdeckt weder Nyx noch Band — im Fluss, main bleibt der
   assert.match(rule("#take"), /z-index:\s*\d+/);
 });
 
-test("T16.2: Menü-Taste ist sichtbar inaktiv, bis das Blatt kommt — ein Tipp sagt warum", () => {
+test("T16.2: Menü-Taste ist sichtbar inaktiv, solange sie nichts öffnen kann — ein Tipp sagt warum", () => {
   // EPIC-P6 T6.8: „Flächen ohne Folgefunktion sind sichtbar inaktiv, nie stumm wirkungslos."
-  assert.match(html, /id="menu-btn"[^>]*aria-disabled="true"/);
+  // Ab T16.3 ist der einzige Grund eine wartende Freigabe (Vorrang); der Zustand setzt main.ts.
+  assert.doesNotMatch(html, /id="menu-btn"[^>]*aria-disabled="true"/, "ohne Grund ist die Taste aktiv");
   assert.match(css, /\.fbtn\[aria-disabled="true"\]\s*\{/);
   assert.match(main, /\$\("menu-btn"\)\.addEventListener\("click"/);
-  assert.match(main, /inactiveHint\(/);
-  assert.match(main, /showBubble\("hint"/);
+  assert.match(main, /setAttribute\("aria-disabled"/);
 });

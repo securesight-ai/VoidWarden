@@ -16,16 +16,22 @@ interface RecordingDeps {
   createRecorder: (stream: MediaStream) => MediaRecorder;
   send: (frame: KioskVoiceStart | KioskVoiceEnd | Blob) => boolean;
   status: (status: RecordingStatus) => void;
-  setTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
-  clearTimer: (timer: ReturnType<typeof setTimeout>) => void;
+  setTimer: (fn: () => void, ms: number) => ReturnType<typeof window.setTimeout>;
+  clearTimer: (timer: ReturnType<typeof window.setTimeout>) => void;
 }
 
 interface Capture {
   stream?: MediaStream;
   recorder?: MediaRecorder;
-  timer?: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof window.setTimeout>;
   submit: boolean;
   sentBytes: number;
+}
+
+export function createKioskRecorder(stream: MediaStream): MediaRecorder {
+  const mimeType = KIOSK_AUDIO_MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+  if (mimeType === undefined) throw new Error("no supported kiosk recording format");
+  return new MediaRecorder(stream, { mimeType });
 }
 
 function stopTracks(stream?: MediaStream): void {
@@ -90,8 +96,9 @@ export class KioskPushToTalk {
       recorder.start(250);
       capture.timer = this.deps.setTimer(() => this.finish(true), MAX_KIOSK_RECORDING_MS);
       this.deps.status("recording");
-    } catch {
+    } catch (error) {
       if (this.active !== capture) return;
+      console.warn("kiosk: recording could not start", error instanceof Error ? error.name : "unknown");
       this.finish(false);
       this.deps.status("failed");
     }

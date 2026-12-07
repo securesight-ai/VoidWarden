@@ -30,7 +30,7 @@ import { tileDot, tileName, tileSecondLine, sortTiles } from "./tiles.ts";
 import { sayDone, sayTap, type SayGate } from "./say.ts";
 import { takeBodyText } from "./take-text.ts";
 import { createVoiceUnlock, unlockFromGesture, relockAfterBlocked, isAudioLocked } from "./voice-unlock.ts";
-import { KioskPushToTalk, type RecordingStatus } from "./kiosk-recording.ts";
+import { createKioskRecorder, KioskPushToTalk, type RecordingStatus } from "./kiosk-recording.ts";
 
 // BUG-0013: Deployments dürfen nicht im 24-h-SW-Check hängen. sw.js ist durch
 // den Build-Stempel byte-verschieden; hier aktiv nachsehen (Start + Foreground)
@@ -1095,14 +1095,14 @@ const kioskRecording = new KioskPushToTalk({
     document.visibilityState === "visible" && !sayGate.inFlight &&
     (voiceAudio === null || voiceAudio.paused || voiceAudio.ended),
   getStream: () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }),
-  createRecorder: (stream) => new MediaRecorder(stream),
+  createRecorder: createKioskRecorder,
   send: (frame) => app.sendKioskRecording(frame),
   status: (status) => {
     kioskPtt.setAttribute("aria-pressed", String(status === "recording"));
     $("kiosk-recording-note").textContent = recordingNotes[status];
   },
-  setTimer: setTimeout,
-  clearTimer: clearTimeout,
+  setTimer: (fn, delay) => window.setTimeout(fn, delay),
+  clearTimer: (timer) => window.clearTimeout(timer),
 });
 kioskPtt.addEventListener("pointerdown", (event) => {
   if (!event.isPrimary || event.button !== 0) return;

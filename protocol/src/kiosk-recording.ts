@@ -19,7 +19,7 @@ export interface KioskVoiceEnd {
 
 export interface KioskVoiceStatus {
   type: "voice_recording_status";
-  state: "accepted" | "unavailable" | "invalid" | "failed";
+  state: "accepted" | "unavailable" | "invalid" | "failed" | "confirmed" | "cancelled";
 }
 
 export function kioskVoiceControl(value: unknown): KioskVoiceStart | KioskVoiceEnd | null {

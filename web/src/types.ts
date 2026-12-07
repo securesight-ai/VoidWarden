@@ -1,3 +1,4 @@
+import type { KioskVoicePreview } from "../../protocol/src/kiosk-confirmation.ts";
 import type { KioskVoiceStatus } from "../../protocol/src/kiosk-recording.ts";
 
 /**
@@ -115,4 +116,5 @@ export type WebServerFrame =
   | WebDecideResultFrame
   | WebVoiceFrame
   | WebDraftResultFrame
-  | KioskVoiceStatus;
+  | KioskVoiceStatus
+  | KioskVoicePreview;

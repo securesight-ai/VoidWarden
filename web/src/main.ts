@@ -31,6 +31,7 @@ import { sayDone, sayTap, type SayGate } from "./say.ts";
 import { takeBodyText } from "./take-text.ts";
 import { createVoiceUnlock, unlockFromGesture, relockAfterBlocked, isAudioLocked } from "./voice-unlock.ts";
 import { createKioskRecorder, KioskPushToTalk, type RecordingStatus } from "./kiosk-recording.ts";
+import { KIOSK_CONFIRMATION_MS, type KioskVoicePreview } from "../../protocol/src/kiosk-confirmation.ts";
 
 // BUG-0013: Deployments dürfen nicht im 24-h-SW-Check hängen. sw.js ist durch
 // den Build-Stempel byte-verschieden; hier aktiv nachsehen (Start + Foreground)
@@ -819,13 +820,18 @@ const app = new App(
           console.warn("draft_result:", frame.outcome);
         }
         if (currentApproval !== null) openTakePopup();
+      } else if (frame.type === "voice_preview") {
+        showKioskPlan(frame);
       } else if (frame.type === "voice_recording_status") {
         if (frame.state !== "accepted") kioskRecording.finish(false);
+        if (frame.state === "confirmed" || frame.state === "cancelled" || frame.state === "failed") clearKioskPlan();
         $("kiosk-recording-note").textContent = {
           accepted: "Aufnahme angekommen.",
           unavailable: "Sprachsteuerung vorübergehend nicht verfügbar.",
           invalid: "Aufnahme konnte nicht verarbeitet werden.",
           failed: "Sprachsteuerung fehlgeschlagen.",
+          confirmed: "Plan bestätigt.",
+          cancelled: "Plan abgebrochen oder abgelaufen.",
         }[frame.state];
       } else if (frame.type === "voice") {
         // T13.2: Voice-Satz auf die Bühne — nur ohne Fehler und bei gleichem
@@ -1025,6 +1031,7 @@ function menuDispatch(event: MenuEvent): void {
   }
   if (res.effect === "closed") {
     kioskRecording.finish(false);
+    confirmKioskPlan(false);
     if (menuDialog().open) menuDialog().close();
     renderMenu();
     // Kommt die Freigabe von außen, gehört der Fokus ihr (Badge); sonst der Menü-Taste
@@ -1079,6 +1086,44 @@ function setKioskVoiceAvailable(available: boolean): void {
   renderMenuEntries();
 }
 
+let kioskPlan: KioskVoicePreview | null = null;
+let kioskPlanTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearKioskPlan(): void {
+  if (kioskPlanTimer !== null) clearTimeout(kioskPlanTimer);
+  kioskPlanTimer = null;
+  kioskPlan = null;
+  $("kiosk-preview").hidden = true;
+}
+
+function confirmKioskPlan(submit: boolean): void {
+  const plan = kioskPlan;
+  if (plan === null) return;
+  clearKioskPlan();
+  app.sendKioskRecording({ type: "voice_confirmation", id: plan.id, submit });
+}
+
+function showKioskPlan(plan: KioskVoicePreview): void {
+  clearKioskPlan();
+  if (!menuState.open || menuState.panel !== "voice" || currentApproval !== null ||
+      document.visibilityState !== "visible") {
+    app.sendKioskRecording({ type: "voice_confirmation", id: plan.id, submit: false });
+    return;
+  }
+  kioskPlan = plan;
+  $("kiosk-preview-text").textContent = plan.summary;
+  $("kiosk-preview").hidden = false;
+  $("kiosk-recording-note").textContent = "";
+  kioskPlanTimer = setTimeout(() => {
+    kioskRecording.finish(false);
+    confirmKioskPlan(false);
+    $("kiosk-recording-note").textContent = "Bestätigungszeit abgelaufen.";
+  }, KIOSK_CONFIRMATION_MS);
+}
+
+$("kiosk-confirm").addEventListener("click", () => confirmKioskPlan(true));
+$("kiosk-cancel").addEventListener("click", () => confirmKioskPlan(false));
+
 const recordingNotes: Record<RecordingStatus, string> = {
   idle: "",
   requesting: "Mikrofon wird geöffnet …",
@@ -1125,7 +1170,10 @@ kioskPtt.addEventListener("keyup", (event) => {
 });
 kioskPtt.addEventListener("blur", () => kioskRecording.finish(false));
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") kioskRecording.finish(false);
+  if (document.visibilityState !== "visible") {
+    kioskRecording.finish(false);
+    confirmKioskPlan(false);
+  }
 });
 
 renderMenuEntries();

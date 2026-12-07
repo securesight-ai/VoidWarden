@@ -439,10 +439,6 @@ test("Kiosk-WS: Start, binäres Audio und Ende gehen zum Fake-Handler, Freigaben
   assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "accepted" });
   assert.deepEqual(received, [Buffer.from([0x00, 0xff, 0x11])]);
 
-  client.send(start);
-  client.send(Buffer.from([0x43]));
-  // Wait for the bytes to cross the socket before changing the fake Hub.
-  client.send({ type: "voice_end", submit: false });
   ref.set(baseFrame({ approval: approvalWith({}) }));
   server.onState();
   assert.equal((await client.next()).type, "state_change");
@@ -456,4 +452,54 @@ test("Kiosk-WS: Start, binäres Audio und Ende gehen zum Fake-Handler, Freigaben
   assert.ok(blocked.type === "snapshot" && blocked.ui?.kioskVoice !== true);
   other.send(start);
   assert.deepEqual(await other.next(), { type: "voice_recording_status", state: "unavailable" });
+});
+
+test("Kiosk-WS: Fake-Plan braucht eine einmalige Bestätigung auf derselben Verbindung", { timeout: 5000 }, async (t) => {
+  const ref = stateRef();
+  ref.set(baseFrame());
+  let executions = 0;
+  let nextPlan = 0;
+  const server = new WebServer({
+    host: "127.0.0.1", port: 0, optInAllInterfaces: false, heartbeatMs: 60_000,
+    getWebState: ref.getWebState, decide: null, log: quietLog,
+    onKioskRecording: async (_audio, confirmationId) => confirmationId !== null
+      ? { kind: "confirmation", text: "yes" }
+      : { kind: "plan", plan: {
+          id: String(++nextPlan),
+          summary: "Session Test stoppen",
+          run: async () => { executions += 1; },
+        } },
+  });
+  await server.start();
+  t.after(() => server.stop());
+  const client = await wsConnect(serverPort(server));
+  const other = await wsConnect(serverPort(server));
+  t.after(() => { client.destroy(); other.destroy(); });
+  await client.next();
+  await other.next();
+  const say = () => {
+    client.send({ type: "voice_start", lang: "en", mime: "audio/webm" });
+    client.send(Buffer.from([1]));
+    client.send({ type: "voice_end", submit: true });
+  };
+  say();
+  const preview = await client.next();
+  assert.ok(preview.type === "voice_preview");
+  assert.equal(preview.summary, "Session Test stoppen");
+  assert.equal(executions, 0);
+  const confirm = { type: "voice_confirmation", id: preview.id, submit: true };
+  other.send(confirm);
+  assert.deepEqual(await other.next(), { type: "voice_recording_status", state: "cancelled" });
+  assert.equal(executions, 0);
+  client.send(confirm);
+  assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "confirmed" });
+  client.send(confirm);
+  assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "cancelled" });
+  assert.equal(executions, 1);
+
+  say();
+  assert.equal((await client.next()).type, "voice_preview");
+  say();
+  assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "confirmed" });
+  assert.equal(executions, 2);
 });

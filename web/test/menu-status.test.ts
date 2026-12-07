@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const main = readFileSync(join(here, "../src/main.ts"), "utf8");
-const count = (re) => [...main.matchAll(re)].length;
+const count = (re: RegExp): number => [...main.matchAll(re)].length;
 
 test("T18.5: Blase und Sprachzeile des Status kommen aus einer Funktion, Tapp und Menü rufen sie", () => {
   assert.equal(count(/function showFocusStatus\(\): void/g), 1, "genau eine Definition");

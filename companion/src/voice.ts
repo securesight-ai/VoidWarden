@@ -1,3 +1,6 @@
+import type { SessionInput } from "./aggregate.ts";
+import { aliasFor } from "./focus.ts";
+
 /**
  * Nyx-Voice-Phrasen (T11.12): INHALT ZUERST, Sprichwort als Anhängsel.
  * buildPhrase(state, ctx) liefert klare Ansagen mit Session/Projekt-Kontext;
@@ -56,4 +59,41 @@ export function buildPhrase(state: NyxVoiceState, ctx: VoiceContext, seed: numbe
 export const VOICE_PHRASES: Record<NyxVoiceState, string[]> = CLEAR;
 export function pickPhrase(state: NyxVoiceState, seed: number, counter: number): string {
   return buildPhrase(state, { session: null, detail: null }, seed, counter);
+}
+
+const SESSION_VOICE = new Map([
+  ["starting", "startet."],
+  ["working", "arbeitet jetzt."],
+  ["waiting_approval", "wartet auf eine Freigabe."],
+  ["idle", "ist jetzt im Leerlauf."],
+  ["parked", "wurde angehalten."],
+  ["stopping", "wird beendet."],
+  ["stopped", "wurde beendet."],
+  ["interrupted", "wurde unterbrochen."],
+  ["error", "meldet einen Fehler."],
+]);
+
+export interface SessionVoice {
+  id: string;
+  status: string;
+  phrase: string;
+}
+
+/** One actual transition per poll. Mere activity, reordering and startup are silent. */
+export function changedSessionVoice(previous: SessionInput[], current: SessionInput[]): SessionVoice | null {
+  const before = new Map(previous.filter((session) => session.archived !== true).map((session) => [session.id, session.status]));
+  let change: SessionVoice | null = null;
+  let latestAt = -Infinity;
+  for (const session of current) {
+    if (session.id === undefined || session.archived === true) continue;
+    const previousStatus = before.get(session.id);
+    const line = SESSION_VOICE.get(session.status);
+    if (previousStatus === undefined || previousStatus === session.status || line === undefined) continue;
+    const timestamp = Date.parse(session.updatedAt ?? "");
+    const updatedAt = Number.isFinite(timestamp) ? timestamp : -Infinity;
+    if (change !== null && updatedAt <= latestAt) continue;
+    change = { id: session.id, status: session.status, phrase: `${aliasFor(session, session.id.slice(0, 8))} ${line}` };
+    latestAt = updatedAt;
+  }
+  return change;
 }

@@ -289,7 +289,7 @@ einen Zustandswechsel verzögern.
   sichtbar inaktiv und zeigen beim Tipp einen Hinweis. **Status** zeigt Blase und
   Stimme der zuletzt aktiven Session, über dieselbe Funktion wie der Tipp auf Nyx
   (EPIC-P18 T18.5: der Status auf Tapp zieht in den Eintrag, AC-P18-7; der Tipp selbst
-  behält bis ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
+  behält bis zur Umsetzung nach ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
   neben dem Blatt schließen es, der Fokus kehrt zur Taste zurück, Tab bleibt im Blatt.
   **Eine wartende Freigabe hat Vorrang vor dem Menü:** Solange eine wartet, öffnet die Taste
   das Blatt nicht, und kommt eine, während es offen ist, übernimmt das Band (das Blatt

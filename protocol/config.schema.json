@@ -188,6 +188,11 @@
           "default": "http://127.0.0.1:8797/tts",
           "description": "Kokoro-Server (POST /tts)."
         },
+        "profile": {
+          "enum": ["server-default", "nyx-reference"],
+          "default": "server-default",
+          "description": "nyx-reference requires the backend to confirm the same Nyx voice for every language."
+        },
         "speed": {
           "type": "number",
           "minimum": 0.5,

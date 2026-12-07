@@ -138,7 +138,7 @@ export interface WebServerOptions {
   staticDir?: string;
   /** EPIC-P11 T11.5: WAV-Cue-Auslieferung für /voice/:id; undefined/null = Endpoint 404. */
   /** T11.12: /say — beliebigen Text via TTS-Kette sprechen; undefined = Endpoint deaktiviert. */
-  sayText?: ((text: string, lang?: string) => Promise<Uint8Array>) | undefined;
+  sayText?: ((text: string, lang?: "de" | "en") => Promise<Uint8Array>) | undefined;
   /** T11.14: Sprache global umschalten (DE/EN). */
   setLang?: (lang: "de" | "en") => void;
   getVoiceCue?: ((id: string) => { wav: Uint8Array; state: string } | null) | null;
@@ -463,7 +463,7 @@ export class WebServer {
         try {
           const parsed: { text?: unknown; lang?: unknown } = JSON.parse(body) as { text?: unknown; lang?: unknown };
           const text = typeof parsed.text === "string" ? parsed.text.slice(0, 600) : "";
-          const lang = parsed.lang === "en" ? "en" : "de";
+          const lang = parsed.lang === "en" || parsed.lang === "de" ? parsed.lang : undefined;
           if (text === "") { res.writeHead(400); res.end("text required"); return; }
           sayFn(text, lang)
             .then((wav) => {

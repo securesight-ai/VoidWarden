@@ -52,3 +52,12 @@ Keine Modell- oder Paketupdates erforderlich.
 Quellen: [Voxtral TTS Modellkarte](https://docs.mistral.ai/models/voxtral-tts-26-03),
 [Qwen3-TTS Dokumentation](https://github.com/QwenLM/Qwen3-TTS/blob/main/README.md).
 Ist-Prüfung und offene Hörabnahme: `docs/messlauf/2026-11-11-hivemind-stimme.md`.
+
+## Nachtrag zum festen Nyx-Profil
+
+Mit `voice.profile: "nyx-reference"` fordert der Companion bei allen
+Ansagen die feste Referenz `nyx` an. Der TTS-Dienst muss sie mit
+`X-Voice: nyx` bestätigen. Die Prosa beim Vorlesen bestimmt die Sprachwahl.
+Für mehrdeutige Kurztexte gilt die eingestellte Sprache. Automatische
+Ansagen verwenden ihre bekannte Vorlagensprache Deutsch. Das feste Profil
+setzt einen Dienst voraus, der dieselbe Referenz für `de` und `en` unterstützt.

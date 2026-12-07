@@ -125,7 +125,7 @@ test("VoiceService: 1 concurrent — zweiter speak wartet auf den ersten", async
 });
 
 test("TTS backends resolve their own German and English voices", async () => {
-  for (const lang of ["de", "en"]) {
+  for (const lang of ["de", "en"] as const) {
     let body: Record<string, unknown> = {};
     const f = (async (_url: unknown, init: RequestInit) => {
       body = JSON.parse(String(init.body)) as Record<string, unknown>;

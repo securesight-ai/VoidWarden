@@ -135,8 +135,7 @@ async function speakLastMessage(): Promise<void> {
     showBubble("voice", "Nyx", "Keine letzte Nachricht zum Vorlesen vorhanden.");
     return;
   }
-  const speech = nyxLang === "en" ? `${focus.name} says: ${msg}` : `${focus.name} sagt: ${msg}`;
-  await speakText(speech, msg);
+  await speakText(msg, msg);
 }
 
 /**
@@ -157,8 +156,7 @@ async function speakFocusStatus(): Promise<void> {
   }
   const item = statusBubbleFor(focusItem, Date.now());
   showBubble(item.kind, item.title, item.body);
-  const speech = nyxLang === "en" ? `${item.title}. ${item.body}` : `${item.title}. ${item.body}`;
-  await speakText(speech, item.body);
+  await speakText(`${item.title}. ${item.body}`, item.body);
 }
 // T11.13: Double-Tap entfernt — Kopf/Körper-Zonen ersetzen ihn
 

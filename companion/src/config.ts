@@ -48,6 +48,7 @@ export const ConfigSchema = z.object({
       enabled: z.boolean().default(false),
       /** Kokoro-Server (POST /tts). Default lokal; das echte Setup steht in voidwarden.config.json. */
       url: z.string().regex(/^https?:\/\//).default("http://127.0.0.1:8797/tts"),
+      profile: z.enum(["server-default", "nyx-reference"]).default("server-default"),
       speed: z.number().min(0.5).max(2).default(1.05),
       /** Ghost-Pitch in Halbtönen (negativ = tiefer). */
       pitchSemitones: z.number().min(-12).max(0).default(-2.5),
@@ -59,7 +60,7 @@ export const ConfigSchema = z.object({
     /** T11.14: Sprache der Nyx-Stimme ("de" | "en"). */
     lang: z.enum(["de", "en"]).default("de"),
     })
-    .default({ enabled: false, url: "http://127.0.0.1:8797/tts", speed: 1.05, pitchSemitones: -2.5, tempo: 0.95, timeoutMs: 30_000, onEvents: ["state_change", "attention"], lang: "de" }),
+    .default({ enabled: false, url: "http://127.0.0.1:8797/tts", profile: "server-default", speed: 1.05, pitchSemitones: -2.5, tempo: 0.95, timeoutMs: 30_000, onEvents: ["state_change", "attention"], lang: "de" }),
   ui: z
     .object({
       dimAfterS: z.number().min(0).default(60),

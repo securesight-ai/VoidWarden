@@ -6,17 +6,26 @@ import { eyeRgb, swapEyeMarkers } from "./eyes.ts";
 import { focusSession, statusBubbleFor, initialBubbleState, pushBubble, tickBubble, dismissBubble, BUBBLE_HIDE_MS, type BubbleState } from "./bubble.ts";
 import { startTypewriter, tickTypewriter, type TypewriterState } from "./typewriter.ts";
 import { stageView, applyVoiceSentence, type StageInput, type StageView } from "./stage.ts";
-import { parseDemoDisplay, parseDemoOverlay, demoStageInput, decideAllowed } from "./demo.ts";
+import { parseDemoDisplay, parseDemoOverlay, demoStageInput, decideAllowed, type DemoOverlay } from "./demo.ts";
 import {
   MENU_ENTRIES,
   MENU_BLOCKED_APPROVAL,
   MENU_CLOSED,
+  MENU_PANEL_TITLES,
   inactiveHint,
   menuEntryAction,
   reduceMenu,
   type MenuEvent,
   type MenuState,
 } from "./menu.ts";
+import {
+  PLAYER_CONTROLS,
+  PLAYER_CONTROL_IDS,
+  demoPlayerSnapshot,
+  playerView,
+  type DemoPlayerState,
+  type PlayerSnapshot,
+} from "./player.ts";
 import { tileDot, tileName, tileSecondLine, sortTiles } from "./tiles.ts";
 import { sayDone, sayTap, type SayGate } from "./say.ts";
 import { takeBodyText } from "./take-text.ts";
@@ -169,6 +178,12 @@ const $dialog = (id: string): HTMLDialogElement => document.getElementById(id) a
 const demoDisplay = parseDemoDisplay(location.search);
 /** T16.2: optionale Ebene über der Bühne im Demo-Modus (Golden-Bilder ohne Geste). */
 const demoOverlay = parseDemoOverlay(location.search);
+const playerDemoStates: Partial<Record<DemoOverlay, DemoPlayerState>> = {
+  player: "playing", "player-stale": "stale", "player-empty": "empty",
+};
+const demoPlayerState = demoDisplay !== null && demoOverlay !== null
+  ? playerDemoStates[demoOverlay] ?? null
+  : null;
 
 /**
  * Nyx-Sprite (T10.8): zeichnet den animierten Frame aus dem Atlas-Canvas in
@@ -904,7 +919,7 @@ function menuFocusTarget(): HTMLElement | null {
   const preferred =
     menuState.panel === "list"
       ? d.querySelector<HTMLElement>("#menu-entries .entry:not([aria-disabled='true'])")
-      : d.querySelector<HTMLElement>("#menu-help[data-autofocus-scope] [data-menu-autofocus]");
+      : d.querySelector<HTMLElement>(`[data-menu-panel="${menuState.panel}"] [data-menu-autofocus]`);
   return preferred ?? d.querySelector<HTMLElement>("#menu-close");
 }
 
@@ -917,9 +932,10 @@ function menuFocusables(): HTMLElement[] {
 
 function renderMenu(): void {
   const open = menuState.open;
-  $("menu-entries").hidden = !open || menuState.panel !== "list";
-  $("menu-help").hidden = !open || menuState.panel !== "help";
-  $("menu-title").textContent = menuState.panel === "list" ? "Menü" : "Tutorial";
+  for (const panel of menuDialog().querySelectorAll<HTMLElement>("[data-menu-panel]")) {
+    panel.hidden = !open || panel.dataset.menuPanel !== menuState.panel;
+  }
+  $("menu-title").textContent = MENU_PANEL_TITLES[menuState.panel];
   $("menu-btn").setAttribute("aria-expanded", String(open));
 }
 
@@ -937,7 +953,7 @@ function renderMenuEntries(): void {
     b.type = "button";
     b.className = "entry";
     b.id = e.id;
-    if (!e.available) {
+    if (menuEntryAction(e.id, demoPlayerState !== null) === null) {
       b.setAttribute("aria-disabled", "true"); // sichtbar inaktiv, nicht im Tab-Lauf
       b.tabIndex = -1;
     }
@@ -951,7 +967,7 @@ function renderMenuEntries(): void {
     label.textContent = e.label;
     const note = document.createElement("span");
     note.className = "e-note";
-    note.textContent = e.note;
+    note.textContent = e.id === "menu-media" && demoPlayerState !== null ? "Player-Karte (Demo)" : e.note;
     body.append(label, note);
     b.append(icon, body);
     b.addEventListener("click", () => menuEntryTap(e.id));
@@ -962,7 +978,7 @@ function renderMenuEntries(): void {
 function menuEntryTap(id: string): void {
   const entry = MENU_ENTRIES.find((e) => e.id === id);
   if (entry === undefined) return;
-  const action = menuEntryAction(id);
+  const action = menuEntryAction(id, demoPlayerState !== null);
   if (action === null) {
     const hint = inactiveHint(entry.label);
     showMenuNote(`${hint.title}: ${hint.body}`);
@@ -973,6 +989,9 @@ function menuEntryTap(id: string): void {
     menuDispatch({ type: "request_close" });
     showFocusStatus();
     return;
+  }
+  if (action.panel === "player" && demoPlayerState !== null) {
+    renderPlayerPanel(demoPlayerSnapshot(demoPlayerState));
   }
   menuDispatch({ type: "show_panel", panel: action.panel });
 }
@@ -1006,12 +1025,52 @@ function menuDispatch(event: MenuEvent): void {
   }
 }
 
+// --- T17.2: Player-Karte (EPIC-P17) — bis AV-D5 nur Demo-Daten ----------------
+// Die Karte zeigt, was playerView() ihr gibt („veraltet“ statt laufender Position,
+// „nichts aktiv“ ohne Titel). Sie startet nie Wiedergabe und sendet nichts: im
+// Demo-Modus sagt ein Tipp das, live ist die Karte bis T17.4 nicht erreichbar.
+function renderPlayerPanel(snapshot: PlayerSnapshot): void {
+  const view = playerView(snapshot, Date.now());
+  $("player-title").textContent = view.title;
+  const line2 = $("player-line2");
+  line2.textContent = view.line2;
+  line2.hidden = view.line2 === "";
+  $("player-progress").hidden = view.empty;
+  $("player-fill").style.width = view.progressPct === null ? "0%" : `${view.progressPct}%`;
+  const progressBar = $("player-bar");
+  if (view.progressPct === null) progressBar.removeAttribute("aria-valuenow");
+  else progressBar.setAttribute("aria-valuenow", String(view.progressPct));
+  $("player-pos").textContent = view.positionText ?? "";
+  $("player-len").textContent = view.lengthText ?? "";
+  $("player-note").textContent = view.note ?? "";
+  const toggle = $("player-toggle");
+  const icon = toggle.querySelector<HTMLElement>(".p-icon");
+  if (icon !== null) icon.textContent = view.playPause === "pause" ? "\u{258C}\u{258C}" : "\u{25B6}";
+  toggle.setAttribute("aria-label", view.playPause === "pause" ? "Pause" : "Wiedergabe");
+  $("player-volume").textContent = view.volumeText ?? "";
+  for (const control of PLAYER_CONTROLS) $(PLAYER_CONTROL_IDS[control]).setAttribute("aria-disabled", String(view.empty));
+}
+
+function onPlayerControl(): void {
+  showMenuNote(demoDisplay === null ? "Medien sind noch nicht angebunden." : "Demo — im Demo-Modus wird nichts gesendet.");
+}
+
 renderMenuEntries();
+for (const control of PLAYER_CONTROLS) {
+  $(PLAYER_CONTROL_IDS[control]).addEventListener("click", () => onPlayerControl());
+}
 $("menu-btn").addEventListener("click", () => menuDispatch({ type: "request_open" }));
 $("menu-close").addEventListener("click", () => menuDispatch({ type: "request_close" }));
 $("menu-back").addEventListener("click", () => menuDispatch({ type: "show_panel", panel: "list" }));
-// Esc schließt nativ (cancel → close); jeder Schließgrund läuft über das close-Ereignis
-menuDialog().addEventListener("close", () => menuDispatch({ type: "request_close" }));
+// Den Zustand schon beim Escape synchron schließen. Das native close-Ereignis
+// kann erst eintreffen, wenn das Blatt erneut geöffnet wurde.
+menuDialog().addEventListener("cancel", (ev) => {
+  ev.preventDefault();
+  menuDispatch({ type: "request_close" });
+});
+menuDialog().addEventListener("close", () => {
+  if (!menuDialog().open) menuDispatch({ type: "request_close" });
+});
 // Tab bleibt im Blatt: am Ende beginnt es vorn, am Anfang endet es. Ohne den
 // Umschalt verließe der Fokus das Blatt in Richtung Browser-Oberfläche.
 menuDialog().addEventListener("keydown", (ev) => {
@@ -1054,6 +1113,10 @@ if (demoDisplay !== null) {
   if (demoOverlay === "menu" || demoOverlay === "tutorial") {
     menuDispatch({ type: "request_open" });
     if (demoOverlay === "tutorial") menuDispatch({ type: "show_panel", panel: "help" });
+  }
+  if (demoPlayerState !== null) {
+    menuDispatch({ type: "request_open" });
+    menuEntryTap("menu-media");
   }
 } else {
   app.start();

@@ -208,8 +208,9 @@ main { flex: 1; min-height: 0; min-width: 0; display: grid;
   padding: .45rem 1rem calc(.9rem + env(safe-area-inset-bottom, 0px)); }
 #menu #menu-entries { display: flex; flex-direction: column; gap: .55rem; }
 /* display:flex überstimmt das hidden-Attribut der UA — ohne diese Zeile bliebe
- * die Liste stehen, wenn ein Panel sie ersetzt */
-#menu #menu-entries[hidden] { display: none; }
+ * die Liste stehen, wenn ein Panel sie ersetzt (!important: #menu #menu-entries
+ * ist aus zwei ids und sonst stärker) */
+#menu [data-menu-panel][hidden] { display: none !important; }
 #menu .entry { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 56px;
   padding: .55rem .8rem; border-radius: 10px; border: 1px solid var(--tile-line); background: #0a0a0a;
   color: var(--fg); font-family: var(--font-pixel); font-size: .85rem; text-transform: uppercase;
@@ -231,6 +232,25 @@ main { flex: 1; min-height: 0; min-width: 0; display: grid;
 #menu #menu-help dd { color: var(--dim); }
 #menu #menu-back { align-self: flex-start; }
 @media (prefers-reduced-motion: reduce) { #menu[open] { animation: none; } }
+
+/* T17.2: Player-Karte (EPIC-P17) — Panel im Blatt, bis AV-D5 nur Demo-Daten.
+ * Fünf Bedientasten ≥ 44 px (W11/W15); mit „×“ des Blattes sind es sechs. */
+#menu .p-title { font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+#menu .p-line2 { font-size: .75rem; color: var(--dim); margin-top: .15rem; }
+#menu .p-bar { height: 6px; margin-top: .8rem; border-radius: 3px; background: var(--tile-line); overflow: hidden; }
+#menu #player-fill { height: 100%; width: 0; background: var(--st-listening); }
+#menu .p-times { display: flex; justify-content: space-between; gap: .6rem; margin-top: .35rem;
+  font-size: .75rem; color: var(--dim); min-height: 1.4em; }
+#menu #player-note { color: var(--st-approval); }
+#menu .p-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem .9rem; margin-top: .9rem; }
+#menu .p-group { display: flex; align-items: center; justify-content: center; gap: .6rem; flex: none; }
+#menu .pbtn { display: inline-flex; align-items: center; justify-content: center; width: auto;
+  min-width: 56px; min-height: 56px; padding: 0; border-radius: 12px; border: 1px solid var(--tile-line);
+  background: #0a0a0a; color: var(--fg); cursor: pointer; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; }
+#menu .pbtn[aria-disabled="true"] { color: var(--faint); border-color: var(--line); }
+#menu .p-icon { font-family: system-ui, -apple-system, sans-serif; font-size: 1.15rem; line-height: 1; text-transform: none; }
+#menu .p-vol { min-width: 3.4rem; text-align: center; font-size: .8rem; }
 
 /* BUG-0015: Freigabe als Modal-Popup (Badge #attn öffnet) — Vorrang vor Blase */
 #take { position: fixed; inset: 0; z-index: 20; display: flex;

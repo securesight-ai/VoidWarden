@@ -30,5 +30,5 @@ test("T16.2 parseDemoOverlay: bekannte Ebene, fehlend, unbekannt (fail loud ligh
   assert.equal(parseDemoOverlay("?demo=approval&overlay=take"), "take");
   assert.equal(parseDemoOverlay("?demo=idle"), null, "ohne overlay gibt es keine Ebene");
   assert.equal(parseDemoOverlay("?demo=idle&overlay=kaffee"), null, "unbekannte Ebene fällt auf den Live-zustand zurück, nicht auf eine geratene Ebene");
-  assert.deepEqual([...DEMO_OVERLAYS], ["take", "menu", "tutorial"]);
+  assert.deepEqual([...DEMO_OVERLAYS], ["take", "menu", "tutorial", "player", "player-stale", "player-empty"]);
 });

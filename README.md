@@ -36,7 +36,8 @@ AncientVoid-Hub ──HTTP──▶ Companion (Node) ──WS──▶ Web-Kiosk
 - **A kiosk menu** — one button in the footer opens a bottom sheet: the
   status of the last active session and a short in-kiosk tutorial today; voice
   control and media follow step by step. A pending approval always wins over
-  the menu.
+  the menu. Preview the media card with `?demo=idle&overlay=player` on the
+  kiosk URL. The preview uses sample data.
 - **Fail loud** — hub down, link down or unknown frames show up visibly;
   nothing fails silently.
 - **No cloud** — hub, companion and displays all live on your machine or

@@ -4,7 +4,10 @@
  * Fokus) liegt in main.ts; die Messung am Layout fährt check:golden.
  */
 
-export type MenuPanel = "list" | "help";
+export type MenuPanel = "list" | "help" | "player";
+
+/** Überschrift des Blattes je Panel. */
+export const MENU_PANEL_TITLES: Readonly<Record<MenuPanel, string>> = { list: "Menü", help: "Tutorial", player: "Medien" };
 
 export interface MenuState {
   open: boolean;
@@ -82,7 +85,8 @@ const ENTRY_ACTIONS: Readonly<Record<string, MenuEntryAction>> = {
 };
 
 /** Was ein Tipp auf den Eintrag auslöst — oder null (keine Folgefunktion). */
-export function menuEntryAction(id: string): MenuEntryAction | null {
+export function menuEntryAction(id: string, playerDemo = false): MenuEntryAction | null {
+  if (id === "menu-media" && playerDemo) return { type: "panel", panel: "player" };
   const entry = MENU_ENTRIES.find((e) => e.id === id);
   if (entry === undefined || !entry.available) return null;
   return ENTRY_ACTIONS[entry.id] ?? null;

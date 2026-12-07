@@ -279,6 +279,13 @@ einen Zustandswechsel verzögern.
   Menü-Taste (≥ 44 px). Sie steht im Fluss und verdeckt weder Nyx noch Band noch
   Freigabe — die Freigabe liegt als Vollfläche über ihr. Golden-Bilder je Profil
   (Handy hoch/quer, Tablet) in `docs/golden/web/`, geprüft mit `npm run check:golden`.
+- Menü-Blatt (EPIC-P16 T16.3): Die Taste öffnet ein Blatt von unten mit den Einträgen
+  Sprachsteuerung, Medien, Status und Tutorial — ohne Funktion sind sie sichtbar inaktiv,
+  und ein Tipp sagt es. Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
+  neben dem Blatt schließen es, der Fokus kehrt zur Taste zurück, Tab bleibt im Blatt.
+  **Eine wartende Freigabe hat Vorrang vor dem Menü:** Solange eine wartet, öffnet die Taste
+  das Blatt nicht, und kommt eine, während es offen ist, übernimmt das Band (das Blatt
+  schließt).
 - Fragen des Agents (`kind=question`, `AskUserQuestion`): gleicher Screen mit Kopfzeile „FRAGE“, ohne
   Zonen und mit dem Hinweis „Am Rechner beantworten“. Eine Frage ist nie am Gerät entscheidbar, auch
   nicht bei falsch gesetztem `decidable` (Companion, Parser und `ApprovalFlow` prüfen es je einzeln, W9).

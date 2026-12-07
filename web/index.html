@@ -36,8 +36,33 @@
   <!-- T16.2: Footer-Leiste mit der einen Menü-Taste (EPIC-P16). Im Fluss unter dem
        Band; die Freigabe (#take) liegt als Vollfläche über ihr. -->
   <footer id="footer">
-    <button type="button" id="menu-btn" class="fbtn" title="Menü" aria-label="Menü" aria-disabled="true"><span class="bars" aria-hidden="true"></span><span>Menü</span></button>
+    <button type="button" id="menu-btn" class="fbtn" title="Menü" aria-label="Menü" aria-haspopup="dialog" aria-controls="menu" aria-expanded="false"><span class="bars" aria-hidden="true"></span><span>Menü</span></button>
   </footer>
+  <!-- T16.3: Menü-Blatt (EPIC-P16). Modales Bottom-Sheet; die Einträge baut main.ts
+       aus MENU_ENTRIES (menu.ts). Eine wartende Freigabe hat Vorrang (AC-P16-10). -->
+  <dialog id="menu" aria-labelledby="menu-title">
+    <div class="sheet-head">
+      <h2 id="menu-title">Menü</h2>
+      <button type="button" id="menu-close" class="x" title="Schließen" aria-label="Schließen">×</button>
+    </div>
+    <p id="menu-note" role="status" hidden></p>
+    <div class="sheet-body">
+      <nav id="menu-entries" aria-label="Menü"></nav>
+      <div id="menu-help" data-autofocus-scope hidden>
+        <h3 id="menu-help-title" tabindex="-1" data-menu-autofocus>So bedienst du Nyx</h3>
+        <dl>
+          <dt>Nyx antippen</dt><dd>Status und letzte Nachricht der zuletzt aktiven Session.</dd>
+          <dt>Kachel antippen</dt><dd>Details der Session: Titel, Aktivität, letzte Nachricht.</dd>
+          <dt>„!“ neben Nyx</dt><dd>Eine Freigabe oder Frage wartet. Antippen öffnet sie.</dd>
+          <dt>Freigeben</dt><dd>Taste halten, bis der Balken voll ist. „Nein“ ist ein Tipp.</dd>
+          <dt>„Am Rechner“ · „Am Handy“</dt><dd>Diese Freigabe entscheidet der Kiosk nicht.</dd>
+          <dt>Sprechen (in der Freigabe)</dt><dd>Das Diktat landet als Entwurf im AncientVoid-Eingabefeld. Gesendet wird dort.</dd>
+          <dt>Oben rechts</dt><dd>DE/EN schaltet die Sprache der Stimme, die Taste daneben den Ton.</dd>
+        </dl>
+        <button type="button" id="menu-back" class="fbtn">Zurück</button>
+      </div>
+    </div>
+  </dialog>
   <!-- BUG-0015: Freigabe-Popup (nicht Band) — nur nach Tippen auf #attn -->
   <div id="take" hidden role="dialog" aria-modal="true" aria-labelledby="take-head">
     <div id="take-card">

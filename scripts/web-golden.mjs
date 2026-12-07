@@ -8,8 +8,9 @@
  * Freigabe) und vergleicht das Bild maskiert mit den abgelegten Goldens unter
  * docs/golden/web/. Maskiert ist nur, was nie gleich aussieht: der animierte
  * Sprite (Golden-Vergleich nur ohne Rauschen, EPIC-P6 Premortem 5) und die
- * laufende Restzeit. „Bewegung reduzieren" ist an, damit Aura und Badge still
- * stehen.
+ * laufende Restzeit — diese Flächen speichert das Golden schwarz, sonst würde
+ * jeder Lauf ein anderes Bild schreiben. „Bewegung reduzieren" ist an, damit
+ * Aura und Badge still stehen.
  *
  * Keine neue Abhängigkeit von VoidWarden (ADR-0003): Playwright und Chromium
  * kommen — wie bei scripts/readme-screenshots.mjs — aus dem AncientVoid-
@@ -32,7 +33,7 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { checkGeometry } from "./golden/rules.mjs";
-import { pixelDiff } from "./golden/pixel-diff.mjs";
+import { pixelDiff, neutralize } from "./golden/pixel-diff.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const OUT_DIR = join(repoRoot, "docs/golden/web");
@@ -49,15 +50,33 @@ const PROFILES = [
   { id: "tablet", width: 768, height: 1024 },
 ];
 
-/** Je Fall: Demo-Abfrage, was offen sein muss, was zusätzlich maskiert bleibt. */
+/**
+ * Je Fall: Demo-Abfrage, was gelten muss, was zusätzlich maskiert bleibt. `after`
+ * ist eine Geste/Taste vor der Messung; `noImage` prüft nur (das Bild sähe aus
+ * wie ein anderes des Profils).
+ */
 const CASES = [
   { id: "idle", query: "demo=idle", expect: { takeOpen: false } },
   { id: "freigabe", query: "demo=approval", expect: { takeOpen: false } },
   { id: "freigabe-offen", query: "demo=approval&overlay=take", expect: { takeOpen: true }, mask: ["#take-meta"] },
+  { id: "menu", query: "demo=idle&overlay=menu", expect: { takeOpen: false, menuOpen: true, activeId: "menu-tutorial", shown: ["#menu-entries"], hidden: ["#menu-help"] } },
+  { id: "tutorial", query: "demo=idle&overlay=tutorial", expect: { takeOpen: false, menuOpen: true, activeId: "menu-help-title", shown: ["#menu-help"], hidden: ["#menu-entries"] } },
+  { id: "menu-esc", query: "demo=idle&overlay=menu", after: "escape", noImage: true, expect: { takeOpen: false, menuOpen: false, activeId: "menu-btn" } },
+  { id: "menu-tab", query: "demo=idle&overlay=menu", after: "tab", noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-close" } },
+  { id: "menu-blocked", query: "demo=approval", after: "tap-menu", noImage: true, expect: { takeOpen: false, menuOpen: false, menuBtnDisabled: true } },
 ];
+
+const AFTER = {
+  escape: (page) => page.keyboard.press("Escape"),
+  tab: (page) => page.keyboard.press("Tab"),
+  // force: die Taste trägt bei wartender Freigabe aria-disabled — ein echter Tipp trifft sie trotzdem
+  "tap-menu": (page) => page.locator("#menu-btn").click({ force: true }),
+};
 
 /** Selektoren, deren Fläche nie pixelgleich ist (Animation), in Geräte-Pixeln. */
 const ANIMATED = ["#nyx-stage-canvas", "#nyx-header"];
+/** Selektoren, deren Sichtbarkeit die Fälle über expect.shown/hidden verlangen. */
+const WATCH = ["#menu-entries", "#menu-help"];
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -91,7 +110,7 @@ if (playwright === null) {
 const { chromium } = await import(pathToFileURL(playwright).href);
 
 /** Misst die Seite; `mask` sind die fallbezogenen Selektoren, `#take-meta` u. ä. */
-const measure = ({ animated, mask }) => {
+const measure = ({ animated, watch, mask }) => {
   const rect = (sel) => {
     const el = document.querySelector(sel);
     if (!el) return null;
@@ -119,6 +138,8 @@ const measure = ({ animated, mask }) => {
     menu: rect("#menu"),
     takeOpen: shown(document.querySelector("#take")),
     menuOpen: shown(document.querySelector("#menu")),
+    menuBtnDisabled: document.querySelector("#menu-btn")?.getAttribute("aria-disabled") === "true",
+    activeId: document.activeElement === null ? null : document.activeElement.id,
     footerHitInTake: hit !== null && hit.closest("#take") !== null,
     buttons: [...document.querySelectorAll("#footer button, #menu button")]
       .filter((b) => shown(b))
@@ -127,6 +148,8 @@ const measure = ({ animated, mask }) => {
         return { id: b.id, w: r.width, h: r.height };
       }),
     masks: [...animated, ...mask].map(rect).filter((m) => m !== null && m.w > 0 && m.h > 0),
+    shown: Object.fromEntries(watch.map((sel) => [sel, shown(document.querySelector(sel))])),
+    hidden: Object.fromEntries(watch.map((sel) => [sel, !shown(document.querySelector(sel))])),
   };
 };
 
@@ -184,11 +207,18 @@ try {
       await page.locator("#nyx-stage-canvas").waitFor();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(400); // Satz-Typewriter und Layout beruhigen sich
-      const geo = await page.evaluate(measure, { animated: ANIMATED, mask: c.mask ?? [] });
+      if (c.after !== undefined) {
+        await AFTER[c.after](page);
+        await page.waitForTimeout(150); // close-Ereignis und Fokuswechsel
+      }
+      const geo = await page.evaluate(measure, { animated: ANIMATED, watch: WATCH, mask: c.mask ?? [] });
       for (const problem of checkGeometry(geo, c.expect)) fail(`${name}: ${problem}`);
+      if (c.noImage === true) continue;
       const shot = await page.screenshot({ type: "png" });
       if (UPDATE) {
-        writeFileSync(join(OUT_DIR, name), shot);
+        // Maskierte Flächen schwarz speichern: der animierte Sprite würde sonst
+        // bei jedem Schreiben ein anderes Bild erzeugen.
+        writeFileSync(join(OUT_DIR, name), PNG.sync.write(neutralize(PNG.sync.read(shot), geo.masks)));
         continue;
       }
       compared++;
@@ -206,14 +236,15 @@ try {
     }
     await context.close();
   }
+  const images = PROFILES.length * CASES.filter((c) => c.noImage !== true).length;
+  const checks = PROFILES.length * CASES.length;
   if (UPDATE) {
-    console.log(`check:golden — ${PROFILES.length * CASES.length} Golden-Bilder nach ${OUT_DIR} geschrieben (Änderung im selben Commit begründen).`);
+    console.log(`check:golden — ${images} Golden-Bilder nach ${OUT_DIR} geschrieben (${checks} Messungen; Änderung im selben Commit begründen).`);
   } else {
     for (const f of failures) console.error(`FAIL: ${f}`);
-    const verdict = failures.length === 0 ? "" : ` — ${failures.length} Problem(e)`;
     console.log(
-      `check:golden — ${PROFILES.length * CASES.length} Golden-Bilder (${PROFILES.length} Profile × ${CASES.length} Fälle): ` +
-        `${same} von ${compared} unverändert, ${failures.length} Verstöße${verdict}`,
+      `check:golden — ${images} Golden-Bilder (${PROFILES.length} Profile), ${checks} Messungen: ` +
+        `${same} von ${compared} unverändert, ${failures.length} Verstöße`,
     );
   }
 } finally {

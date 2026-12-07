@@ -33,8 +33,12 @@ const fmt = (n) => String(Math.round(n * 100) / 100);
 /**
  * @param geo Messung der Seite: vw/vh/scrollW, Rechtecke {x,y,w,h} unter
  *   header/stage/nyx/line/sentence/attn/band/footer/menuBtn/take/menu,
- *   takeOpen/menuOpen (sichtbar), footerHitInTake, buttons [{id,w,h}] (sichtbar).
- * @param expect { takeOpen?: boolean } — was für den Fall offen sein muss.
+ *   takeOpen/menuOpen (sichtbar), menuBtnDisabled, footerHitInTake,
+ *   activeId (id des fokussierten Elements), buttons [{id,w,h}] (sichtbar),
+ *   shown/hidden ({selektor: boolean} für die beobachteten Selektoren).
+ * @param expect { takeOpen?, menuOpen?, activeId?, menuBtnDisabled?, shown?,
+ *   hidden? } — was für den Fall gelten muss (shown/hidden: Selektorlisten aus
+ *   geo.shown/geo.hidden); was fehlt, wird nicht gerügt.
  * @returns {string[]} Verstöße; leer = grün.
  */
 export function checkGeometry(geo, expect = {}) {
@@ -80,6 +84,30 @@ export function checkGeometry(geo, expect = {}) {
     }
   } else if (expect.takeOpen === false && geo.takeOpen === true) {
     problems.push("Freigabe sollte zu sein, ist aber offen");
+  }
+
+  // Menü-Blatt (EPIC-P16 T16.3): offen/zu, im Viewport, Fokus-Reihenfolge
+  if (expect.menuOpen === true && geo.menuOpen !== true) problems.push("Menü sollte offen sein, ist aber zu");
+  if (expect.menuOpen === false && geo.menuOpen === true) problems.push("Menü sollte zu sein, ist aber offen");
+  if (geo.menuOpen === true) {
+    const menu = geo.menu ?? null;
+    if (menu === null || !inside(menu, viewport)) problems.push("Menü-Blatt ragt aus den Viewport");
+  }
+  if (expect.activeId !== undefined && (geo.activeId ?? null) !== expect.activeId) {
+    problems.push(`Fokus liegt auf „${geo.activeId ?? "nichts"}“, erwartet „${expect.activeId}“`);
+  }
+  // Sichtbarkeit, die ein Fall verlangt (geo.shown/geo.hidden: Messung je Selektor)
+  for (const sel of expect.shown ?? []) {
+    if (geo.shown?.[sel] !== true) problems.push(`${sel} sollte sichtbar sein, ist aber verborgen`);
+  }
+  for (const sel of expect.hidden ?? []) {
+    if (geo.hidden?.[sel] !== true) problems.push(`${sel} sollte verborgen sein, ist aber sichtbar`);
+  }
+  // Vorrang der Freigabe: solange eine wartet, öffnet die Taste kein Blatt
+  if (expect.menuBtnDisabled !== undefined && geo.menuBtnDisabled !== expect.menuBtnDisabled) {
+    problems.push(
+      expect.menuBtnDisabled ? "Menü-Taste ist aktiv, obwohl eine Freigabe wartet" : "Menü-Taste ist inaktiv, obwohl keine Freigabe wartet",
+    );
   }
 
   return problems;

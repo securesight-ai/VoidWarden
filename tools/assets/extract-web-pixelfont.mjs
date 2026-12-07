@@ -265,8 +265,9 @@ function checksum32(buf) {
   return sum >>> 0;
 }
 
-// SFNT zusammenbauen
-const tables = { OS2: os2Table, cmap: cmapTable, glyf: glyfTable, head: headTable, hhea: hheaTable, hmtx: hmtxTable, loca: locaTable, maxp: maxpTable, name: nameTable, post: postTable };
+// SFNT zusammenbauen. Der Tag ist byte-genau „OS/2" (BUG-0019): „OS2 " gilt für
+// Chromium/OTS als fehlende Pflichttabelle, der ganze Font wird abgelehnt.
+const tables = { "OS/2": os2Table, cmap: cmapTable, glyf: glyfTable, head: headTable, hhea: hheaTable, hmtx: hmtxTable, loca: locaTable, maxp: maxpTable, name: nameTable, post: postTable };
 const tags = Object.keys(tables).sort();
 const numTables = tags.length;
 const es = Math.floor(Math.log2(numTables));

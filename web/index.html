@@ -33,6 +33,59 @@
       <div id="bubble"><div class="b-title"></div><div class="b-body"></div></div>
     </div>
   </main>
+  <!-- T16.2: Footer-Leiste mit der einen Menü-Taste (EPIC-P16). Im Fluss unter dem
+       Band; die Freigabe (#take) liegt als Vollfläche über ihr. -->
+  <footer id="footer">
+    <button type="button" id="menu-btn" class="fbtn" title="Menü" aria-label="Menü" aria-haspopup="dialog" aria-controls="menu" aria-expanded="false"><span class="bars" aria-hidden="true"></span><span>Menü</span></button>
+  </footer>
+  <!-- T16.3: Menü-Blatt (EPIC-P16). Modales Bottom-Sheet; die Einträge baut main.ts
+       aus MENU_ENTRIES (menu.ts). Eine wartende Freigabe hat Vorrang (AC-P16-10). -->
+  <dialog id="menu" aria-labelledby="menu-title">
+    <div class="sheet-head">
+      <h2 id="menu-title">Menü</h2>
+      <button type="button" id="menu-close" class="x" title="Schließen" aria-label="Schließen">×</button>
+    </div>
+    <p id="menu-note" role="status" hidden></p>
+    <div class="sheet-body">
+      <nav id="menu-entries" aria-label="Menü" data-menu-panel="list"></nav>
+      <div id="menu-help" data-menu-panel="help" hidden>
+        <h3 id="menu-help-title" tabindex="-1" data-menu-autofocus>So bedienst du Nyx</h3>
+        <dl>
+          <dt>Menü → Status</dt><dd>Blase und Stimme zur zuletzt aktiven Session.</dd>
+          <dt>Nyx antippen</dt><dd>Status und letzte Nachricht der zuletzt aktiven Session.</dd>
+          <dt>Kachel antippen</dt><dd>Details der Session: Titel, Aktivität, letzte Nachricht.</dd>
+          <dt>„!“ neben Nyx</dt><dd>Eine Freigabe oder Frage wartet. Antippen öffnet sie.</dd>
+          <dt>Freigeben</dt><dd>Taste halten, bis der Balken voll ist. „Nein“ ist ein Tipp.</dd>
+          <dt>„Am Rechner“ · „Am Handy“</dt><dd>Diese Freigabe entscheidet der Kiosk nicht.</dd>
+          <dt>Sprechen (in der Freigabe)</dt><dd>Das Diktat landet als Entwurf im AncientVoid-Eingabefeld. Gesendet wird dort.</dd>
+          <dt>Oben rechts</dt><dd>DE/EN schaltet die Sprache der Stimme, die Taste daneben den Ton.</dd>
+        </dl>
+        <button type="button" id="menu-back" class="fbtn">Zurück</button>
+      </div>
+      <!-- T17.2: Player-Karte (EPIC-P17) — bis AV-D5 nur Demo-Daten (overlay=player…).
+           Fünf Bedientasten; mit „×“ des Blattes sind es sechs. Kein Audio am Kiosk. -->
+      <div id="menu-player" data-menu-panel="player" hidden>
+        <p id="player-title" class="p-title" tabindex="-1" data-menu-autofocus>—</p>
+        <p id="player-line2" class="p-line2"></p>
+        <div id="player-progress">
+          <div id="player-bar" class="p-bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><div id="player-fill"></div></div>
+          <div class="p-times"><span id="player-pos"></span><span id="player-note"></span><span id="player-len"></span></div>
+        </div>
+        <div class="p-controls">
+          <div class="p-group">
+            <button type="button" id="player-prev" class="pbtn" aria-label="Vorheriger Titel"><span class="p-icon" aria-hidden="true">«</span></button>
+            <button type="button" id="player-toggle" class="pbtn" aria-label="Pause"><span class="p-icon" aria-hidden="true">▌▌</span></button>
+            <button type="button" id="player-next" class="pbtn" aria-label="Nächster Titel"><span class="p-icon" aria-hidden="true">»</span></button>
+          </div>
+          <div class="p-group">
+            <button type="button" id="player-vol-down" class="pbtn" aria-label="Leiser"><span class="p-icon" aria-hidden="true">−</span></button>
+            <span id="player-volume" class="p-vol"></span>
+            <button type="button" id="player-vol-up" class="pbtn" aria-label="Lauter"><span class="p-icon" aria-hidden="true">+</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <!-- BUG-0015: Freigabe-Popup (nicht Band) — nur nach Tippen auf #attn -->
   <div id="take" hidden role="dialog" aria-modal="true" aria-labelledby="take-head">
     <div id="take-card">

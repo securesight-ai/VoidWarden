@@ -26,7 +26,9 @@ test("BUG-0014: Viewport sperrt Pinch-Zoom (Kiosk)", () => {
 test("BUG-0014: Nyx-Wrap füllt die 66%-Bühne; Kacheln sprengen die Spalte nicht", () => {
   assert.match(css, /grid-template-rows:\s*66fr\s+34fr/);
   assert.doesNotMatch(css, /#stage[^}]*container-type:\s*size/s);
-  assert.match(css, /#nyx-wrap[^}]*max-height:\s*calc\(100%\s*-\s*3\.2rem\)/s);
+  // BUG-0020: dieselbe Bühnen-Grenze, jetzt als Höhe — zusammen mit der Breite
+  // aus einer Formel, damit eine flache Bühne Nyx nicht staucht.
+  assert.match(css, /#nyx-wrap[^}]*height:\s*min\(92vw,\s*calc\(100%\s*-\s*3\.2rem\)\)/s);
   assert.match(css, /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 });
 

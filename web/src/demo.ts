@@ -73,3 +73,23 @@ export function demoStageInput(display: DisplayState): StageInput {
 export function decideAllowed(demo: DisplayState | null): boolean {
   return demo === null;
 }
+
+/**
+ * Ebenen über der Bühne, die der Demo-Modus ohne Geste zeigen kann
+ * (EPIC-P16 T16.2): Golden-Bilder und Geräteabnahme brauchen die Freigabe
+ * offen, ohne dass ein Tipp sie öffnet — ein Tipp wäre eine Geste und würde
+ * die Stimme freischalten.
+ */
+export const DEMO_OVERLAYS = ["take", "menu", "tutorial", "player", "player-stale", "player-empty"] as const;
+export type DemoOverlay = (typeof DEMO_OVERLAYS)[number];
+
+/** `&overlay=<ebene>` aus location.search; abwesend oder unbekannt → null (fail loud light). */
+export function parseDemoOverlay(search: string): DemoOverlay | null {
+  const raw = new URLSearchParams(search).get("overlay");
+  if (raw === null) return null;
+  if (!(DEMO_OVERLAYS as readonly string[]).includes(raw)) {
+    console.error(`demo: unbekannte Ebene "${raw}" (erlaubt: ${DEMO_OVERLAYS.join(", ")})`);
+    return null;
+  }
+  return raw as DemoOverlay;
+}

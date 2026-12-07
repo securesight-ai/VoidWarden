@@ -91,8 +91,11 @@ main { flex: 1; min-height: 0; min-width: 0; display: grid;
 #aura.off { animation: none; opacity: 0; }
 @keyframes aura { 50% { opacity: .55; transform: scale(.94); } }
 /* BUG-0014/0015: Nyx + Aufmerksamkeits-Badge neben dem Kopf */
+/* BUG-0020: Höhe und Breite aus derselben Begrenzung — bleibt die Breite
+ * allein an 92 vw hängen, staucht eine flache Bühne (Handy quer, Tablet)
+ * die Fläche rechteckig. Zeile und Satz sind flex:none, Nyx schrumpft. */
 #nyx-wrap { position: relative; flex: 0 1 auto; align-self: center;
-  width: min(100%, 92vw); max-width: 100%; max-height: calc(100% - 3.2rem);
+  height: min(92vw, calc(100% - 3.2rem)); max-width: 100%; min-height: 0;
   aspect-ratio: 1; }
 #nyx-stage-canvas { display: block; width: 100%; height: 100%;
   image-rendering: pixelated; }
@@ -106,9 +109,9 @@ main { flex: 1; min-height: 0; min-width: 0; display: grid;
 @keyframes attn-pulse { 50% { transform: scale(1.08); opacity: .85; } }
 @media (prefers-reduced-motion: reduce) { #attn { animation: none; } }
 /* T13.2: Zustandszeile (GROSS, Zustandsfarbe) + Nyx-Satz darunter */
-#stage-line { position: relative; font-family: var(--font-pixel); font-size: 1.15rem;
+#stage-line { position: relative; flex: none; font-family: var(--font-pixel); font-size: 1.15rem;
   letter-spacing: .08em; text-transform: uppercase; color: var(--c); text-align: center; }
-#stage-sentence { position: relative; font-family: var(--font-pixel); font-size: .8rem;
+#stage-sentence { position: relative; flex: none; font-family: var(--font-pixel); font-size: .8rem;
   color: var(--dim); text-transform: uppercase; min-height: 1.4em; text-align: center;
   padding: 0 1rem; }
 /* T13.2: #nyx-idle entfällt — der Verfall ist der Anzeigezustand „asleep“
@@ -164,6 +167,90 @@ main { flex: 1; min-height: 0; min-width: 0; display: grid;
 
 /* T13.2: #offline-Kasten entfällt — die Aussage steht in Zeile und Satz der
  * Bühne (Anzeigezustand „ws_offline“). */
+
+/* T16.2: Footer-Leiste mit der Menü-Taste (EPIC-P16). Im Fluss unter dem Band —
+ * main gibt den Platz her (flex:1), die Leiste liegt über nichts: weder über
+ * Nyx noch über das Band; die Freigabe (#take, fixed, z-index 20) liegt über
+ * ihr. Taste ≥ 44 px (W11/W15), rechts da, wo der Daumen ist. Sichtbar inaktiv,
+ * solange kein Blatt dahinter ist oder eine Freigabe wartet (T6.8-Regel). */
+#footer { flex: none; display: flex; align-items: center; justify-content: flex-end;
+  padding: .25rem .5rem; border-top: 1px solid var(--line); }
+.fbtn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-width: 44px; min-height: 44px; padding: 0 .85rem; border-radius: 10px;
+  border: 1px solid var(--tile-line); background: #060606; color: var(--fg);
+  font-family: var(--font-pixel); font-size: .8rem; letter-spacing: .06em;
+  text-transform: uppercase; cursor: pointer; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; }
+.fbtn .bars { width: 16px; height: 2px; background: currentColor;
+  box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor; }
+.fbtn[aria-disabled="true"] { color: var(--faint); border-color: var(--line); }
+/* Flache Viewports (Handy quer): Leiste ohne Polster, die Taste bleibt 44 px */
+@media (max-height: 480px) { #footer { padding: 0 .5rem; } }
+
+/* T16.3: Menü-Blatt (EPIC-P16). Modales Bottom-Sheet über der Leiste, Backdrop
+ * wie die Freigabe; Einträge ≥ 44 px (W11/W15). Sichtbar inaktive Einträge
+ * bleiben lesbar, sind aber am Ton erkennbar und nicht im Tab-Lauf. */
+#menu { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 34rem;
+  max-height: 85dvh; height: auto; padding: 0; border: none; border-radius: 14px 14px 0 0;
+  background: #060606; color: var(--fg); font-family: var(--font-pixel); text-transform: uppercase;
+  overflow: hidden; }
+#menu::backdrop { background: rgba(0,0,0,.72); }
+#menu[open] { animation: sheet-in .18s var(--spring); }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+#menu :focus-visible { outline: 2px solid var(--st-listening); outline-offset: 2px; }
+#menu .sheet-head { position: relative; padding: .9rem 1rem .35rem; }
+#menu .sheet-head h2 { font-size: 1rem; letter-spacing: .08em; padding-right: 2.2rem; }
+#menu .x { position: absolute; top: .35rem; right: .35rem; width: 44px; height: 44px;
+  border: none; background: transparent; color: var(--dim); font-size: 1.4rem; cursor: pointer;
+  text-transform: none; }
+#menu #menu-note { margin: 0; padding: 0 1rem .45rem; color: var(--st-approval); font-size: .75rem; }
+#menu .sheet-body { max-height: calc(85dvh - 3.6rem); overflow-y: auto;
+  padding: .45rem 1rem calc(.9rem + env(safe-area-inset-bottom, 0px)); }
+#menu #menu-entries { display: flex; flex-direction: column; gap: .55rem; }
+/* display:flex überstimmt das hidden-Attribut der UA — ohne diese Zeile bliebe
+ * die Liste stehen, wenn ein Panel sie ersetzt (!important: #menu #menu-entries
+ * ist aus zwei ids und sonst stärker) */
+#menu [data-menu-panel][hidden] { display: none !important; }
+#menu .entry { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 56px;
+  padding: .55rem .8rem; border-radius: 10px; border: 1px solid var(--tile-line); background: #0a0a0a;
+  color: var(--fg); font-family: var(--font-pixel); font-size: .85rem; text-transform: uppercase;
+  text-align: left; cursor: pointer; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; }
+#menu .entry .e-icon { flex: none; width: 1.5rem; text-align: center;
+  font-family: system-ui, -apple-system, sans-serif; font-size: 1.05rem; text-transform: none; }
+#menu .entry .e-main { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+#menu .entry .e-note { font-size: .7rem; color: var(--dim); }
+#menu .entry[aria-disabled="true"] { color: var(--faint); border-color: var(--line); }
+#menu .entry[aria-disabled="true"] .e-note { color: var(--faint); }
+#menu #menu-help h3 { margin-bottom: .6rem; }
+/* Begriff über seiner Erklärung (eine Spalte): eine zweite Spalte würde die
+ * Erklärung auf ein Wort Breite stauchen */
+#menu #menu-help dl { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: .15rem;
+  margin-bottom: .9rem; }
+#menu #menu-help dt { color: var(--fg); margin-top: .6rem; }
+#menu #menu-help dt:first-child { margin-top: 0; }
+#menu #menu-help dd { color: var(--dim); }
+#menu #menu-back { align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) { #menu[open] { animation: none; } }
+
+/* T17.2: Player-Karte (EPIC-P17) — Panel im Blatt, bis AV-D5 nur Demo-Daten.
+ * Fünf Bedientasten ≥ 44 px (W11/W15); mit „×“ des Blattes sind es sechs. */
+#menu .p-title { font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+#menu .p-line2 { font-size: .75rem; color: var(--dim); margin-top: .15rem; }
+#menu .p-bar { height: 6px; margin-top: .8rem; border-radius: 3px; background: var(--tile-line); overflow: hidden; }
+#menu #player-fill { height: 100%; width: 0; background: var(--st-listening); }
+#menu .p-times { display: flex; justify-content: space-between; gap: .6rem; margin-top: .35rem;
+  font-size: .75rem; color: var(--dim); min-height: 1.4em; }
+#menu #player-note { color: var(--st-approval); }
+#menu .p-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem .9rem; margin-top: .9rem; }
+#menu .p-group { display: flex; align-items: center; justify-content: center; gap: .6rem; flex: none; }
+#menu .pbtn { display: inline-flex; align-items: center; justify-content: center; width: auto;
+  min-width: 56px; min-height: 56px; padding: 0; border-radius: 12px; border: 1px solid var(--tile-line);
+  background: #0a0a0a; color: var(--fg); cursor: pointer; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; }
+#menu .pbtn[aria-disabled="true"] { color: var(--faint); border-color: var(--line); }
+#menu .p-icon { font-family: system-ui, -apple-system, sans-serif; font-size: 1.15rem; line-height: 1; text-transform: none; }
+#menu .p-vol { min-width: 3.4rem; text-align: center; font-size: .8rem; }
 
 /* BUG-0015: Freigabe als Modal-Popup (Badge #attn öffnet) — Vorrang vor Blase */
 #take { position: fixed; inset: 0; z-index: 20; display: flex;

@@ -5,8 +5,25 @@
 // Kanon), unbekannte Zeichen → Leerzeichen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { FONT5X7, FONT_ADVANCE, FONT_W, FONT_H } from "../src/pixelfont-data.g.ts";
 import { glyphFor, pixelTextWidth } from "../src/pixelfont.ts";
+
+/** Tabellen-Tags des SFNT-Verzeichnisses (Offset 12, 16 Bytes je Eintrag),byteweise. */
+function ttfTableTags(file: string): string[] {
+  const buf = readFileSync(new URL(file, import.meta.url));
+  const numTables = buf.readUInt16BE(4);
+  return Array.from({ length: numTables }, (_, i) => buf.toString("latin1", 12 + i * 16, 12 + i * 16 + 4));
+}
+
+test("BUG-0019: Web-TTF führt die OS/2-Tabelle unter dem Tag „OS/2“, byteweise aufsteigend", () => {
+  const tags = ttfTableTags("../public/pixel-font.ttf");
+  // TrueType-Spezifikation: der Tag ist „OS/2" (4F 53 2F 32). „OS2 " gilt als fehlende
+  // Pflichttabelle — Chromium/OTS lehnt den ganzen Font ab, der Kiosk fällt auf Monospace.
+  assert.ok(tags.includes("OS/2"), `Tag „OS/2" fehlt (gefunden: ${tags.join(", ")})`);
+  assert.ok(!tags.includes("OS2 "), `falscher Tag „OS2 " noch vorhanden (gefunden: ${tags.join(", ")})`);
+  assert.deepEqual(tags, [...tags].sort(), "Tabellenverzeichnis muss nach Tag-Bytes aufsteigend sein");
+});
 
 test("FONT5X7: Pflicht-Zeichen des Boards sind vorhanden", () => {
   const cps = new Set(FONT5X7.map((g) => g.cp));

@@ -6,7 +6,26 @@ import { eyeRgb, swapEyeMarkers } from "./eyes.ts";
 import { focusSession, statusBubbleFor, initialBubbleState, pushBubble, tickBubble, dismissBubble, BUBBLE_HIDE_MS, type BubbleState } from "./bubble.ts";
 import { startTypewriter, tickTypewriter, type TypewriterState } from "./typewriter.ts";
 import { stageView, applyVoiceSentence, type StageInput, type StageView } from "./stage.ts";
-import { parseDemoDisplay, demoStageInput, decideAllowed } from "./demo.ts";
+import { parseDemoDisplay, parseDemoOverlay, demoStageInput, decideAllowed, type DemoOverlay } from "./demo.ts";
+import {
+  MENU_ENTRIES,
+  MENU_BLOCKED_APPROVAL,
+  MENU_CLOSED,
+  MENU_PANEL_TITLES,
+  inactiveHint,
+  menuEntryAction,
+  reduceMenu,
+  type MenuEvent,
+  type MenuState,
+} from "./menu.ts";
+import {
+  PLAYER_CONTROLS,
+  PLAYER_CONTROL_IDS,
+  demoPlayerSnapshot,
+  playerView,
+  type DemoPlayerState,
+  type PlayerSnapshot,
+} from "./player.ts";
 import { tileDot, tileName, tileSecondLine, sortTiles } from "./tiles.ts";
 import { sayDone, sayTap, type SayGate } from "./say.ts";
 import { takeBodyText } from "./take-text.ts";
@@ -120,6 +139,16 @@ async function speakLastMessage(): Promise<void> {
   await speakText(speech, msg);
 }
 
+/**
+ * Status der zuletzt aktiven Session — als Blase und als Stimme (BUG-0018). Die
+ * eine Funktion für beide Wege: den Tipp auf Nyx und den Menü-Eintrag „Status“
+ * (EPIC-P18 T18.5 — derselbe Text, AC-P18-7).
+ */
+function showFocusStatus(): void {
+  bubbleState = dismissBubble(bubbleState);
+  void speakFocusStatus();
+}
+
 /** Körper-Tap: Status-Blase + dieselbe Info sprechen (BUG-0018). */
 async function speakFocusStatus(): Promise<void> {
   if (focusItem === null) {
@@ -147,6 +176,14 @@ const $dialog = (id: string): HTMLDialogElement => document.getElementById(id) a
 // T13.1 Schritt 5: Demo-Modus ?demo=<display> — fester Anzeigezustand ohne
 // WebSocket (Fotos/Golden-Bilder/Geräteabnahme); der Client sendet nie decide.
 const demoDisplay = parseDemoDisplay(location.search);
+/** T16.2: optionale Ebene über der Bühne im Demo-Modus (Golden-Bilder ohne Geste). */
+const demoOverlay = parseDemoOverlay(location.search);
+const playerDemoStates: Partial<Record<DemoOverlay, DemoPlayerState>> = {
+  player: "playing", "player-stale": "stale", "player-empty": "empty",
+};
+const demoPlayerState = demoDisplay !== null && demoOverlay !== null
+  ? playerDemoStates[demoOverlay] ?? null
+  : null;
 
 /**
  * Nyx-Sprite (T10.8): zeichnet den animierten Frame aus dem Atlas-Canvas in
@@ -450,6 +487,8 @@ let lastSessions: SessionSummary = { total: 0, working: 0, waiting: 0, error: 0 
 let focusItem: WebSessionItem | null = null;
 let wsOffline = true; // bis zum ersten onOfflineChange(false)
 let decayedNow = false;
+/** T16.3: Zustand des Menü-Blatts (menu.ts ist die Wahrheit, hier nur Verdrahtung). */
+let menuState: MenuState = MENU_CLOSED;
 const nyxSpritePromise = loadNyxSprite($("nyx-header"), $("nyx-stage-canvas"));
 
 /** Gesamteingabe für die Bühne — stageView ist die einzige Wahrheit (T13.1). */
@@ -583,6 +622,12 @@ function openTakePopup(): void {
   unlockAudio();
   // Stummschaltung oft die Ursache für „keine Stimme“ — Popup macht sie sichtbar
   if (soundMuted) showTakeResult("Ton ist aus — Lautsprecher oben rechts tippen.");
+  revealTake();
+}
+
+/** Popup anzeigen — der DOM-Teil von openTakePopup; der Demo-Modus ruft nur ihn (keine Geste). */
+function revealTake(): void {
+  if (currentApproval === null) return;
   takeOpen = true;
   $("take").hidden = false;
   renderTakeMeta();
@@ -635,12 +680,14 @@ function fillTakeContent(approval: PendingApproval): void {
 /** Badge sichtbar bei Freigabe; Popup nur nach bewusstem Tippen auf #attn. */
 function renderTake(approval: PendingApproval | null): void {
   currentApproval = approval;
+  renderMenuButton();
   if (approval === null) {
     if (currentApprovalId !== null) resetTake();
     currentApprovalId = null;
     currentDecidable = false;
     setAttnVisible(false, false);
     hideTakePopup();
+    menuDispatch({ type: "approval", pending: false });
     return;
   }
   if (approval.action_id !== currentApprovalId) {
@@ -656,6 +703,8 @@ function renderTake(approval: PendingApproval | null): void {
     $("take").hidden = false;
     renderTakeZones();
   }
+  // AC-P16-10: Kommt eine Freigabe, während das Menü-Blatt offen ist, übernimmt das Band
+  menuDispatch({ type: "approval", pending: true });
 }
 
 function stopVoiceListen(): void {
@@ -817,8 +866,7 @@ $("stage").addEventListener("click", (ev: MouseEvent) => {
     return;
   }
   if (focusItem !== null) {
-    bubbleState = dismissBubble(bubbleState);
-    void speakFocusStatus();
+    showFocusStatus();
     return;
   }
   if (decayedNow) {
@@ -852,6 +900,202 @@ $("take").addEventListener("click", (ev) => {
 
 $("d-close").addEventListener("click", () => $dialog("detail").close());
 
+// --- T16.3: Menü-Blatt (EPIC-P16) --------------------------------------------
+// Zustand und Einträge: menu.ts (rein). Hier: Dialog, Fokus-Reihenfolge und
+// Freigabe-Vorrang. Eine wartende Freigabe hat Vorrang vor dem Menü: Die Taste
+// bleibt dann sichtbar inaktiv (Hinweis statt Blatt), und kommt eine Freigabe,
+// während das Blatt offen ist, übernimmt das Band (AC-P16-10, PM16-7).
+function menuDialog(): HTMLDialogElement {
+  return $dialog("menu");
+}
+
+function renderMenuButton(): void {
+  $("menu-btn").setAttribute("aria-disabled", String(currentApproval !== null));
+}
+
+/** Fokus-Reihenfolge: Liste → erster Eintrag mit Funktion; Panel → markiertes Ziel; sonst Schließen. */
+function menuFocusTarget(): HTMLElement | null {
+  const d = menuDialog();
+  const preferred =
+    menuState.panel === "list"
+      ? d.querySelector<HTMLElement>("#menu-entries .entry:not([aria-disabled='true'])")
+      : d.querySelector<HTMLElement>(`[data-menu-panel="${menuState.panel}"] [data-menu-autofocus]`);
+  return preferred ?? d.querySelector<HTMLElement>("#menu-close");
+}
+
+/** Fokussierbares im Blatt in DOM-Reihenfolge: sichtbar, nicht inaktiv, im Tab-Lauf. */
+function menuFocusables(): HTMLElement[] {
+  return [...menuDialog().querySelectorAll<HTMLElement>("button, [href], [tabindex]")].filter(
+    (el) => !el.hidden && el.getClientRects().length > 0 && el.getAttribute("aria-disabled") !== "true" && el.tabIndex >= 0,
+  );
+}
+
+function renderMenu(): void {
+  const open = menuState.open;
+  for (const panel of menuDialog().querySelectorAll<HTMLElement>("[data-menu-panel]")) {
+    panel.hidden = !open || panel.dataset.menuPanel !== menuState.panel;
+  }
+  $("menu-title").textContent = MENU_PANEL_TITLES[menuState.panel];
+  $("menu-btn").setAttribute("aria-expanded", String(open));
+}
+
+/** Hinweiszeile im Blatt — die Blase läge hinter dem Backdrop eines modalen Dialogs. */
+function showMenuNote(text: string | null): void {
+  const el = $("menu-note");
+  el.textContent = text ?? "";
+  el.hidden = text === null;
+}
+
+function renderMenuEntries(): void {
+  const nav = $("menu-entries");
+  for (const e of MENU_ENTRIES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "entry";
+    b.id = e.id;
+    if (menuEntryAction(e.id, demoPlayerState !== null) === null) {
+      b.setAttribute("aria-disabled", "true"); // sichtbar inaktiv, nicht im Tab-Lauf
+      b.tabIndex = -1;
+    }
+    const icon = document.createElement("span");
+    icon.className = "e-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = e.icon;
+    const body = document.createElement("span");
+    body.className = "e-main";
+    const label = document.createElement("span");
+    label.textContent = e.label;
+    const note = document.createElement("span");
+    note.className = "e-note";
+    note.textContent = e.id === "menu-media" && demoPlayerState !== null ? "Player-Karte (Demo)" : e.note;
+    body.append(label, note);
+    b.append(icon, body);
+    b.addEventListener("click", () => menuEntryTap(e.id));
+    nav.append(b);
+  }
+}
+
+function menuEntryTap(id: string): void {
+  const entry = MENU_ENTRIES.find((e) => e.id === id);
+  if (entry === undefined) return;
+  const action = menuEntryAction(id, demoPlayerState !== null);
+  if (action === null) {
+    const hint = inactiveHint(entry.label);
+    showMenuNote(`${hint.title}: ${hint.body}`);
+    return;
+  }
+  if (action.type === "status") {
+    // Die Blase lebt im Band — erst schließen, sonst läge sie hinter dem Blatt
+    menuDispatch({ type: "request_close" });
+    showFocusStatus();
+    return;
+  }
+  if (action.panel === "player" && demoPlayerState !== null) {
+    renderPlayerPanel(demoPlayerSnapshot(demoPlayerState));
+  }
+  menuDispatch({ type: "show_panel", panel: action.panel });
+}
+
+function menuDispatch(event: MenuEvent): void {
+  const before = menuState;
+  const res = reduceMenu(menuState, event, { approvalPending: currentApproval !== null });
+  menuState = res.state;
+  if (res.effect === "opened") {
+    showMenuNote(null);
+    if (!menuDialog().open) menuDialog().showModal();
+    renderMenu();
+    menuFocusTarget()?.focus();
+    return;
+  }
+  if (res.effect === "closed") {
+    if (menuDialog().open) menuDialog().close();
+    renderMenu();
+    // Kommt die Freigabe von außen, gehört der Fokus ihr (Badge); sonst der Menü-Taste
+    (event.type === "approval" ? $("attn") : $("menu-btn")).focus();
+    return;
+  }
+  if (res.effect === "blocked_approval") {
+    showBubble("hint", MENU_BLOCKED_APPROVAL.title, MENU_BLOCKED_APPROVAL.body);
+    return;
+  }
+  if (res.state.open && res.state.panel !== before.panel) {
+    showMenuNote(null);
+    renderMenu();
+    menuFocusTarget()?.focus();
+  }
+}
+
+// --- T17.2: Player-Karte (EPIC-P17) — bis AV-D5 nur Demo-Daten ----------------
+// Die Karte zeigt, was playerView() ihr gibt („veraltet“ statt laufender Position,
+// „nichts aktiv“ ohne Titel). Sie startet nie Wiedergabe und sendet nichts: im
+// Demo-Modus sagt ein Tipp das, live ist die Karte bis T17.4 nicht erreichbar.
+function renderPlayerPanel(snapshot: PlayerSnapshot): void {
+  const view = playerView(snapshot, Date.now());
+  $("player-title").textContent = view.title;
+  const line2 = $("player-line2");
+  line2.textContent = view.line2;
+  line2.hidden = view.line2 === "";
+  $("player-progress").hidden = view.empty;
+  $("player-fill").style.width = view.progressPct === null ? "0%" : `${view.progressPct}%`;
+  const progressBar = $("player-bar");
+  if (view.progressPct === null) progressBar.removeAttribute("aria-valuenow");
+  else progressBar.setAttribute("aria-valuenow", String(view.progressPct));
+  $("player-pos").textContent = view.positionText ?? "";
+  $("player-len").textContent = view.lengthText ?? "";
+  $("player-note").textContent = view.note ?? "";
+  const toggle = $("player-toggle");
+  const icon = toggle.querySelector<HTMLElement>(".p-icon");
+  if (icon !== null) icon.textContent = view.playPause === "pause" ? "\u{258C}\u{258C}" : "\u{25B6}";
+  toggle.setAttribute("aria-label", view.playPause === "pause" ? "Pause" : "Wiedergabe");
+  $("player-volume").textContent = view.volumeText ?? "";
+  for (const control of PLAYER_CONTROLS) $(PLAYER_CONTROL_IDS[control]).setAttribute("aria-disabled", String(view.empty));
+}
+
+function onPlayerControl(): void {
+  showMenuNote(demoDisplay === null ? "Medien sind noch nicht angebunden." : "Demo — im Demo-Modus wird nichts gesendet.");
+}
+
+renderMenuEntries();
+for (const control of PLAYER_CONTROLS) {
+  $(PLAYER_CONTROL_IDS[control]).addEventListener("click", () => onPlayerControl());
+}
+$("menu-btn").addEventListener("click", () => menuDispatch({ type: "request_open" }));
+$("menu-close").addEventListener("click", () => menuDispatch({ type: "request_close" }));
+$("menu-back").addEventListener("click", () => menuDispatch({ type: "show_panel", panel: "list" }));
+// Den Zustand schon beim Escape synchron schließen. Das native close-Ereignis
+// kann erst eintreffen, wenn das Blatt erneut geöffnet wurde.
+menuDialog().addEventListener("cancel", (ev) => {
+  ev.preventDefault();
+  menuDispatch({ type: "request_close" });
+});
+menuDialog().addEventListener("close", () => {
+  if (!menuDialog().open) menuDispatch({ type: "request_close" });
+});
+// Tab bleibt im Blatt: am Ende beginnt es vorn, am Anfang endet es. Ohne den
+// Umschalt verließe der Fokus das Blatt in Richtung Browser-Oberfläche.
+menuDialog().addEventListener("keydown", (ev) => {
+  if (ev.key !== "Tab") return;
+  const els = menuFocusables();
+  const first = els[0];
+  const last = els[els.length - 1];
+  if (first === undefined || last === undefined) return;
+  const active = document.activeElement;
+  const inside = active instanceof HTMLElement && els.includes(active);
+  if (ev.shiftKey && (!inside || active === first)) {
+    ev.preventDefault();
+    last.focus();
+  } else if (!ev.shiftKey && (!inside || active === last)) {
+    ev.preventDefault();
+    first.focus();
+  }
+});
+// Backdrop: ein Tipp neben dem Blatt schließt es — target ist dann der Dialog selbst
+menuDialog().addEventListener("click", (ev) => {
+  if (ev.target !== menuDialog()) return;
+  const r = menuDialog().getBoundingClientRect();
+  if (ev.clientY < r.top || ev.clientX < r.left || ev.clientX > r.right) menuDispatch({ type: "request_close" });
+});
+
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch((err) => console.warn("sw: Registrierung fehlgeschlagen", err));
 }
@@ -863,6 +1107,17 @@ if (demoDisplay !== null) {
   const demo = demoStageInput(demoDisplay);
   renderStage(demo);
   renderTake(demo.approval);
+  // Golden-Bilder/Abnahme: Ebenen ohne Geste zeigen — `overlay=take` die Freigabe
+  // offen, `overlay=menu`/`tutorial` das Blatt (Liste bzw. Hilfe)
+  if (demoOverlay === "take") revealTake();
+  if (demoOverlay === "menu" || demoOverlay === "tutorial") {
+    menuDispatch({ type: "request_open" });
+    if (demoOverlay === "tutorial") menuDispatch({ type: "show_panel", panel: "help" });
+  }
+  if (demoPlayerState !== null) {
+    menuDispatch({ type: "request_open" });
+    menuEntryTap("menu-media");
+  }
 } else {
   app.start();
 }

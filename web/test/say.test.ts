@@ -48,9 +48,15 @@ test("BUG-0018: Körper-Tap spricht Status (speakFocusStatus), nicht nur Blase",
   const src = readFileSync(join(here, "../src/main.ts"), "utf8");
   assert.match(src, /async function speakFocusStatus/);
   const stage = src.slice(src.indexOf('$("stage").addEventListener("click"'));
-  const body = stage.indexOf("speakFocusStatus");
+  // EPIC-P18 T18.5: Der Körper-Zweig ruft showFocusStatus() — dieselbe Funktion wie der
+  // Menü-Eintrag „Status“; sie muss sprechen (speakFocusStatus), sonst wäre es nur Text.
+  const body = stage.indexOf("showFocusStatus();");
   const head = stage.indexOf("speakLastMessage");
   assert.ok(head > -1 && body > -1, "Kopf- und Körper-Speak verdrahtet");
   assert.ok(body > head, "Körper-Zweig nach Kopf-Zweig");
+  const helperAt = src.indexOf("function showFocusStatus(): void");
+  assert.ok(helperAt > -1, "showFocusStatus fehlt");
+  const helper = src.slice(helperAt, src.indexOf("\n}", helperAt));
+  assert.match(helper, /speakFocusStatus\(\)/, "showFocusStatus muss sprechen");
   assert.equal(stage.includes('showBubble(item.kind, item.title, item.body);\n    return;'), false, "alter Text-only-Körperpfad darf nicht mehr stehen");
 });

@@ -1,6 +1,6 @@
 # ADR-0014 — Sprachsteuerung am Kiosk
 
-**Status:** vorgeschlagen · **Datum:** 2026-12-07 · **Betrifft:** EPIC-P16 T16.1, W9, W13
+**Status:** akzeptiert (2026-12-07) · **Datum:** 2026-12-07 · **Betrifft:** EPIC-P16 T16.1, W9, W13
 
 ## Kontext
 
@@ -8,7 +8,7 @@ Der Web-Kiosk zeigt den Zustand von AncientVoid und nimmt Touch-Freigaben entgeg
 Für feste Sprachbefehle braucht er einen begrenzten Eingabepfad. Das Board und das
 serielle Link-Protokoll bleiben unverändert.
 
-## Entscheidungsvorschlag
+## Entscheidung
 
 - Der Menüpunkt „Sprachsteuerung“ öffnet Push-to-Talk. Aufnahme und Anzeige enden
   beim Loslassen, beim Verbergen der Seite oder nach spätestens 30 s. Während
@@ -40,7 +40,7 @@ serielle Link-Protokoll bleiben unverändert.
 
 ## Umsetzung und Abnahme
 
-Nach Annahme können Aufnahme, Echo-Sperre und Vorschau gegen den Fake-Hub
+Aufnahme, Echo-Sperre und Vorschau können gegen den Fake-Hub
 beginnen. AV-D4 muss für die echten Plan- und Ausführungspfade, Lesebefehle und
 DE/EN-Contract vorliegen. Die WebSocket-Nachrichten erhalten Schema und gültige
 sowie ungültige Fixtures. Unit- und Integrationstests belegen Aufnahmegrenzen,

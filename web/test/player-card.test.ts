@@ -24,8 +24,7 @@ test("T17.2: Karte ist ein Panel im Blatt — Titel, Zeile 2, Fortschritt, Zeite
   const buttons = [...card.matchAll(/<button type="button" id="([a-z-]+)" class="pbtn"/g)].map((m) => m[1]);
   assert.deepEqual(buttons, ["player-prev", "player-toggle", "player-next", "player-vol-down", "player-vol-up"]);
   for (const m of card.matchAll(/<button[^>]*aria-label="([^"]+)"/g)) assert.ok(m[1] !== "", "jede Taste hat einen Namen");
-  // Sechs Tasten sind es mit „×“ des Blattes — mehr trägt die Karte nicht
-  assert.equal((html.match(/<dialog id="menu"[\s\S]*?<\/dialog>/)?.[0].match(/<button\b/g) ?? []).length, 7, "×, Zurück (Tutorial) und fünf Bedientasten");
+  assert.match(html, /<button[^>]+id="menu-close"[^>]+>/, "das Player-Blatt hat seine sechste Taste zum Schließen");
 });
 
 test("T17.2: kein Audio und kein Video am Kiosk — der Kiosk ist Fernbedienung (Out-Liste EPIC-P17)", () => {

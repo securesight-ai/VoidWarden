@@ -1,3 +1,5 @@
+import type { KioskVoiceStatus } from "../../protocol/src/kiosk-recording.ts";
+
 /**
  * Gemeinsame Typen des Web-Clients (EPIC-P10, ADR-0011). Spiegeln die
  * Companion-WS-Frames (protocol/schema/ws/) — bewusst ohne Import aus
@@ -57,7 +59,7 @@ export interface WebSnapshotFrame {
   approval: PendingApproval | null;
   hub: "up" | "down";
   /** T13.5/P10-Retro: nur gesetzt, wenn die Config-Schlüssel stehen (additiv). */
-  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean };
+  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean; kioskVoice?: boolean };
 }
 
 export interface WebStateChangeFrame {
@@ -112,4 +114,5 @@ export type WebServerFrame =
   | WebHeartbeatFrame
   | WebDecideResultFrame
   | WebVoiceFrame
-  | WebDraftResultFrame;
+  | WebDraftResultFrame
+  | KioskVoiceStatus;

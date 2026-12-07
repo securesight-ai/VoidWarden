@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://voidwarden.dev/protocol/ws/web-voice_recording_status.schema.json",
+  "type": "object",
+  "required": [
+    "type",
+    "state"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "voice_recording_status"
+    },
+    "state": {
+      "enum": [
+        "accepted",
+        "unavailable",
+        "invalid",
+        "failed"
+      ]
+    }
+  }
+}

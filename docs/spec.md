@@ -304,6 +304,13 @@ einen Zustandswechsel verzögern.
   `overlay=player-stale` zeigt „veraltet“ ohne Position, `overlay=player-empty`
   zeigt „nichts aktiv“. Die fünf Medientasten zeigen im Demo-Modus einen Hinweis.
   Die sechste Taste schließt das Blatt. Golden-Bilder decken alle drei Profile ab.
+- Kiosk-Aufnahme (EPIC-P16 T16.4): Ein Companion mit aktivem Aufnahme-Handler
+  schaltet „Sprachsteuerung“ für den gleichoriginigen Kiosk frei. Aufnahme läuft
+  nur solange die Taste gehalten wird, höchstens 30 s. Verbergen, Verbindungsabbruch,
+  Schließen und eine wartende Freigabe brechen ab. Binäres Audio bleibt auf dem
+  WebSocket zwischen `voice_start` und `voice_end`. Der Handler erhält nur
+  vollständige, begrenzte Aufnahmen. Das Board bekommt keine Audiodaten.
+
 - Fragen des Agents (`kind=question`, `AskUserQuestion`): gleicher Screen mit Kopfzeile „FRAGE“, ohne
   Zonen und mit dem Hinweis „Am Rechner beantworten“. Eine Frage ist nie am Gerät entscheidbar, auch
   nicht bei falsch gesetztem `decidable` (Companion, Parser und `ApprovalFlow` prüfen es je einzeln, W9).

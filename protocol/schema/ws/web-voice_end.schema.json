@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://voidwarden.dev/protocol/ws/web-voice_end.schema.json",
+  "type": "object",
+  "required": [
+    "type",
+    "submit"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "voice_end"
+    },
+    "submit": {
+      "type": "boolean"
+    }
+  }
+}

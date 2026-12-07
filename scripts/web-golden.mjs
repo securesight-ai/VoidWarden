@@ -8,8 +8,9 @@
  * Freigabe) und vergleicht das Bild maskiert mit den abgelegten Goldens unter
  * docs/golden/web/. Maskiert ist nur, was nie gleich aussieht: der animierte
  * Sprite (Golden-Vergleich nur ohne Rauschen, EPIC-P6 Premortem 5) und die
- * laufende Restzeit. „Bewegung reduzieren" ist an, damit Aura und Badge still
- * stehen.
+ * laufende Restzeit — diese Flächen speichert das Golden schwarz, sonst würde
+ * jeder Lauf ein anderes Bild schreiben. „Bewegung reduzieren" ist an, damit
+ * Aura und Badge still stehen.
  *
  * Keine neue Abhängigkeit von VoidWarden (ADR-0003): Playwright und Chromium
  * kommen — wie bei scripts/readme-screenshots.mjs — aus dem AncientVoid-
@@ -32,7 +33,7 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
 import { checkGeometry } from "./golden/rules.mjs";
-import { pixelDiff } from "./golden/pixel-diff.mjs";
+import { pixelDiff, neutralize } from "./golden/pixel-diff.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const OUT_DIR = join(repoRoot, "docs/golden/web");
@@ -215,7 +216,9 @@ try {
       if (c.noImage === true) continue;
       const shot = await page.screenshot({ type: "png" });
       if (UPDATE) {
-        writeFileSync(join(OUT_DIR, name), shot);
+        // Maskierte Flächen schwarz speichern: der animierte Sprite würde sonst
+        // bei jedem Schreiben ein anderes Bild erzeugen.
+        writeFileSync(join(OUT_DIR, name), PNG.sync.write(neutralize(PNG.sync.read(shot), geo.masks)));
         continue;
       }
       compared++;

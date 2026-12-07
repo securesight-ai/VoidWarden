@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PNG } from "pngjs";
 import { checkGeometry, MIN_CONTROL_PX } from "../scripts/golden/rules.mjs";
-import { pixelDiff } from "../scripts/golden/pixel-diff.mjs";
+import { pixelDiff, neutralize } from "../scripts/golden/pixel-diff.mjs";
 
 /** Synthetische Geometrie eines Handy hoch (412×915) mit Footer, alles ordentlich. */
 function geo(over = {}) {
@@ -142,6 +142,17 @@ test("pixelDiff: Pixel in der Maske (animierter Sprite) und kleine Toleranz zäh
   const d = pixelDiff(a, b, [{ x: 0, y: 0, w: 2, h: 2 }], 16);
   assert.equal(d.total, 12);
   assert.equal(d.differing, 1);
+});
+
+test("neutralize: maskierte Flächen werden schwarz — das gespeicherte Golden bleibt byte-gleich", () => {
+  const a = pngFrom(4, 4, [9, 9, 9]);
+  px(a, 1, 1, [200, 100, 50]);
+  const out = neutralize(a, [{ x: 1, y: 1, w: 2, h: 2 }]);
+  assert.deepEqual([...out.data.slice((1 * 4 + 1) * 4, (1 * 4 + 1) * 4 + 4)], [0, 0, 0, 255]);
+  assert.deepEqual([...out.data.slice(0, 4)], [9, 9, 9, 255], "außerhalb der Maske bleibt alles");
+  const again = neutralize(out, [{ x: 1, y: 1, w: 2, h: 2 }]);
+  assert.deepEqual(again.data, out.data, "idempotent — erneutes Schreiben ändert nichts");
+  assert.equal(PNG.sync.write(again).equals(PNG.sync.write(out)), true);
 });
 
 test("pixelDiff: andere Bildgröße ist ein Fehler, kein stilles Grün", () => {

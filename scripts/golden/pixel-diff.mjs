@@ -1,4 +1,30 @@
 /**
+ * Setzt die maskierten Flächen eines Bildes auf Schwarz — so bleibt ein
+ * gespeichertes Golden byte-gleich, obwohl der Sprite darin animiert ist.
+ * @param png {import("pngjs").PNG} Bild (wirkungsvoll verändert)
+ * @param masks {x,y,w,h}[] in Pixeln
+ * @returns {import("pngjs").PNG} dasselbe Bild
+ */
+export function neutralize(png, masks = []) {
+  for (const m of masks) {
+    const x0 = Math.max(0, Math.floor(m.x));
+    const y0 = Math.max(0, Math.floor(m.y));
+    const x1 = Math.min(png.width, Math.ceil(m.x + m.w));
+    const y1 = Math.min(png.height, Math.ceil(m.y + m.h));
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * png.width + x) * 4;
+        png.data[i] = 0;
+        png.data[i + 1] = 0;
+        png.data[i + 2] = 0;
+        png.data[i + 3] = 255;
+      }
+    }
+  }
+  return png;
+}
+
+/**
  * Masken-Pixelvergleich der Golden-Bilder (EPIC-P16 T16.2): Anteil der Pixel
  * außerhalb der Masken, die sich deutlich unterscheiden. Masken decken, was
  * von Natur aus nie gleich aussieht — der animierte Sprite (Golden-Vergleich

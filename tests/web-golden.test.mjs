@@ -31,6 +31,7 @@ function geo(over = {}) {
     hidden: {},
     footerHitInTake: false,
     activeId: null,
+    bubbleText: null,
     take: r(0, 0, 0, 0),
     menu: r(0, 0, 0, 0),
     ...over,
@@ -113,6 +114,13 @@ test("T16.3 rules: was ein Fall verlangt (sichtbar/verborgen) ist messbar — da
   assert.deepEqual(checkGeometry(both, { shown: ["#menu-help"], hidden: ["#menu-entries"] }), ["#menu-entries sollte verborgen sein, ist aber sichtbar"]);
   const neither = geo({ menuOpen: true, menu: { x: 0, y: 575, w: 412, h: 340 }, shown: {}, hidden: { "#menu-help": true, "#menu-entries": true } });
   assert.deepEqual(checkGeometry(neither, { shown: ["#menu-help"] }), ["#menu-help sollte sichtbar sein, ist aber verborgen"]);
+});
+
+test("T18.5 rules: eine Blase mit verlangtem Text ist sichtbar (Status über das Menü)", () => {
+  const bubble = geo({ bubbleText: "NyxKeine Session im Fokus." });
+  assert.deepEqual(checkGeometry(bubble, { bubbleIncludes: "Keine Session im Fokus." }), []);
+  assert.deepEqual(checkGeometry(geo(), { bubbleIncludes: "Keine Session im Fokus." }), ["Blase zeigt nichts, erwartet wäre Text mit „Keine Session im Fokus.“"]);
+  assert.deepEqual(checkGeometry(geo({ bubbleText: "Nyx liest vor …" }), { bubbleIncludes: "Keine Session im Fokus." }), ["Blase zeigt „Nyx liest vor …“, erwartet wäre Text mit „Keine Session im Fokus.“"]);
 });
 
 // --- Pixelvergleich mit Masken ----------------------------------------------

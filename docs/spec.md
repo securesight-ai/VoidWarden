@@ -280,8 +280,11 @@ einen Zustandswechsel verzögern.
   Freigabe — die Freigabe liegt als Vollfläche über ihr. Golden-Bilder je Profil
   (Handy hoch/quer, Tablet) in `docs/golden/web/`, geprüft mit `npm run check:golden`.
 - Menü-Blatt (EPIC-P16 T16.3): Die Taste öffnet ein Blatt von unten mit den Einträgen
-  Sprachsteuerung, Medien, Status und Tutorial — ohne Funktion sind sie sichtbar inaktiv,
-  und ein Tipp sagt es. Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
+  Sprachsteuerung, Medien, Status und Tutorial. Sprachsteuerung und Medien haben noch keine
+  Funktion — sie sind sichtbar inaktiv, und ein Tipp sagt es. **Status** zeigt Blase und
+  Stimme der zuletzt aktiven Session, über dieselbe Funktion wie der Tipp auf Nyx
+  (EPIC-P18 T18.5: der Status auf Tapp zieht in den Eintrag, AC-P18-7; der Tipp selbst
+  behält bis ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
   neben dem Blatt schließen es, der Fokus kehrt zur Taste zurück, Tab bleibt im Blatt.
   **Eine wartende Freigabe hat Vorrang vor dem Menü:** Solange eine wartet, öffnet die Taste
   das Blatt nicht, und kommt eine, während es offen ist, übernimmt das Band (das Blatt

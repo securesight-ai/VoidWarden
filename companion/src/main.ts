@@ -25,7 +25,7 @@ import { WebServer, webDecidable, type WebSessionItem, type WebSnapshotFrame } f
 import { aliasFor } from "./focus.ts";
 import { tileTitle, tileActivity, needsFor } from "./tile-text.ts";
 import { sanitizeText } from "./sanitize.ts";
-import { VOICE_PHRASES, buildPhrase, voiceDaySeed, type NyxVoiceState } from "./voice.ts";
+import { buildPhrase, changedSessionVoice, voiceDaySeed, type NyxVoiceState, type SessionVoice } from "./voice.ts";
 import { isCueCurrent, type CueRef } from "./voice_gate.ts";
 import { VoiceService, fetchKokoroWav, ghostProcess, DEFAULT_TTS_OPTIONS } from "./tts.ts";
 import { spawn } from "node:child_process";
@@ -152,7 +152,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
   // --- Web-Frontend (EPIC-P10 T10.3, opt-in): WS-Export + Decide-Proxy ----
   let webServer: WebServer | null = null;
   // EPIC-P11 T11.5: Sprach-Hook (applyHubSnapshot läuft vor der Web-Setup-Zuweisung).
-  const speakHookRef: { current: ((state: string, event: "state_change" | "attention") => void) | null } = { current: null };
+  const speakHookRef: { current: ((state: NyxVoiceState, event: "state_change" | "attention", session?: SessionVoice) => void) | null } = { current: null };
   let lastApprovalIdForVoice: string | null = null;
   // Letzte Assistant-Nachricht je Session (T10.1): nur bei neuer Hub-Sequenz abholen.
   const webMessages = new Map<string, string>();
@@ -184,7 +184,6 @@ export async function startCompanion(opts: MainOptions): Promise<{
   };
   if (config.web.enabled) {
     // --- Nyx-Stimme (EPIC-P11 T11.5, opt-in über config.voice) -----------
-    const voiceStates: ReadonlySet<string> = new Set(VOICE_PHRASES ? (Object.keys(VOICE_PHRASES) as NyxVoiceState[]) : []);
     let voiceEnabled = false;
     let voice: VoiceService | null = null;
     if (config.voice.enabled) {
@@ -207,17 +206,11 @@ export async function startCompanion(opts: MainOptions): Promise<{
       );
       voiceEnabled = true;
     }
-    let lastSpokenState: string | null = null;
     let voiceCounter = 0;
-    const maybeSpeak = (state: string, event: "state_change" | "attention"): void => {
+    const maybeSpeak = (state: NyxVoiceState, event: "state_change" | "attention", session?: SessionVoice): void => {
       if (!voiceEnabled || voice === null) return;
       if (event === "state_change" && !config.voice.onEvents.includes("state_change")) return;
       if (event === "attention" && !config.voice.onEvents.includes("attention")) return;
-      if (event === "state_change") {
-        if (state === lastSpokenState) return; // kein Re-Speak bei gleichem State
-        lastSpokenState = state;
-      }
-      if (!voiceStates.has(state)) return;
       const now = Date.now();
       const id = `v${String(now)}-${String(voiceCounter)}`;
       // T11.12: klare Ansage mit Kontext statt reiner Poesie
@@ -225,7 +218,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
         const sessionName = state === "listening" && focus?.id !== undefined && (focus.status === "working" || focus.status === "starting")
           ? aliasFor(focus, focus.id.slice(0, 8)) : null;
         const detail = null; // Approval IDs and event text are not speech content.
-        const phrase = buildPhrase(state as NyxVoiceState, { session: sessionName, detail }, voiceDaySeed(now), voiceCounter);
+        const phrase = session?.phrase ?? buildPhrase(state, { session: sessionName, detail }, voiceDaySeed(now), voiceCounter);
       voiceCounter += 1;
       // BUG-0012: Referenz beim Start merken — nach ~10 s Synthese nur noch
       // broadcasten, wenn Zustand/Approval noch aktuell ist (kein Stale-Cue).
@@ -235,6 +228,9 @@ export async function startCompanion(opts: MainOptions): Promise<{
       void voice
         .speak(id, state, phrase)
         .then(() => {
+          if (session !== undefined && !lastHub?.sessions.some(
+            (current) => current.id === session.id && current.status === session.status && current.archived !== true,
+          )) return;
           const now = {
             state: latestAggregate?.state ?? "",
             approvalId: latestAggregate?.approval?.action_id ?? null,
@@ -347,7 +343,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
           : (sessionId, text) => draftClient.putText(sessionId, text),
     });
     // T11.5: Sprach-Trigger — State-Wechsel des Aggregats + neue Approval.
-    speakHookRef.current = (state, event) => maybeSpeak(state, event);
+    speakHookRef.current = maybeSpeak;
   }
   let hubConsecutiveErrors = 0;
   // Hub-Notification-IDs sind DB-Autoinkrement (global monoton, T1.1 belegt).
@@ -389,16 +385,17 @@ export async function startCompanion(opts: MainOptions): Promise<{
       log.error("hub:unknown_status", { statuses: latestAggregate.unknownStatuses.join(",") });
     }
     bridge.onAggregate(latestAggregate);
+    const sessionChange = changedSessionVoice(lastHub?.sessions ?? [], snap.sessions);
     lastHub = snap;
-    // EPIC-P11 T11.5: Nyx spricht bei State-Wechsel; neue Approval = Attention.
-    if (prevState !== null && prevState !== latestAggregate.state) {
-      speakHookRef.current?.(latestAggregate.state, "state_change");
-    }
     const newApproval = latestAggregate.approval;
     if (newApproval !== null && newApproval.action_id !== lastApprovalIdForVoice) {
       lastApprovalIdForVoice = newApproval.action_id;
       speakHookRef.current?.("approval_pending", "attention");
+    } else if (newApproval === null && prevState !== null &&
+               (prevState !== latestAggregate.state || sessionChange !== null)) {
+      speakHookRef.current?.(latestAggregate.state, "state_change", sessionChange ?? undefined);
     }
+    if (newApproval === null) lastApprovalIdForVoice = null;
     // Web-Export (EPIC-P10 T10.3): neue Nachrichten nachladen, dann diff senden.
     void refreshWebMessages(snap);
     webServer?.onState();
@@ -443,6 +440,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
           if (fallback !== null) {
             latestAggregate = { ...fallback, state: "offline" };
             bridge.onAggregate(latestAggregate);
+            speakHookRef.current?.("offline", "state_change");
             if (lastHub !== null) {
               interaction?.onHub(
                 { sessions: lastHub.sessions, approvals: lastHub.pendingApprovals, agg: latestAggregate, hubUp: false },

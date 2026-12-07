@@ -285,6 +285,11 @@ einen Zustandswechsel verzögern.
   AncientVoid ADR-0069) — nie Steer/Prompt und nie Freitext an `decide`
   (ADR-0012). `ui.approveGesture` bleibt Config für ältere Clients; das Board
   liest den Schlüssel nicht.
+- Automatische Statusansagen folgen echten Hub-Übergängen. Wenn eine Session
+  ihren Status ändert, kann Nyx den Wechsel auch bei gleichbleibender Gesamtanzeige
+  melden. Pro Poll spricht höchstens der jüngste erkennbare Session-Wechsel.
+  Eine wartende Freigabe und ihr eigener Hinweis haben Vorrang. Beim Anlauf
+  bleiben bestehende Session-Zustände stumm.
 - Menü-Taste (EPIC-P16 T16.2): Unter dem Band liegt eine Footer-Leiste mit **einer**
   Menü-Taste (≥ 44 px). Sie steht im Fluss und verdeckt weder Nyx noch Band noch
   Freigabe — die Freigabe liegt als Vollfläche über ihr. Golden-Bilder je Profil

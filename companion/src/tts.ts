@@ -44,18 +44,30 @@ export const DEFAULT_TTS_OPTIONS: TtsOptions = {
 };
 
 /** Shared /tts API: voice defaults belong to the backend registry, never to event text. */
-export async function fetchKokoroWav(url: string, text: string, speed: number, timeoutMs: number, fetchFn: typeof fetch, lang?: string): Promise<Uint8Array> {
+export type TtsProfile = "server-default" | "nyx-reference";
+
+export async function fetchKokoroWav(
+  url: string, text: string, speed: number, timeoutMs: number, fetchFn: typeof fetch,
+  lang?: "de" | "en", profile: TtsProfile = "server-default",
+): Promise<Uint8Array> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
+    const request = profile === "nyx-reference"
+      ? { text, speed, voice: "nyx", language: lang ?? "de" }
+      : { text, speed, ...(lang === undefined ? {} : { language: lang === "en" ? "English" : "German" }) };
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: lang === undefined ? JSON.stringify({ text, speed }) : JSON.stringify({ text, speed, language: lang === "en" ? "English" : "German" }),
+      body: JSON.stringify(request),
       signal: ctrl.signal,
     });
     if (!res.ok) {
       throw new Error(`tts: HTTP ${String(res.status)} von ${url}`);
+    }
+    if (profile === "nyx-reference" && res.headers.get("X-Voice") !== "nyx") {
+      await res.body?.cancel();
+      throw new Error("tts: Backend hat die feste Nyx-Stimme nicht bestätigt");
     }
     const buf = await res.arrayBuffer();
     return new Uint8Array(buf);

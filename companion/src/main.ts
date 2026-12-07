@@ -29,6 +29,7 @@ import { buildPhrase, changedSessionVoice, voiceDaySeed, type NyxVoiceState, typ
 import { isCueCurrent, type CueRef } from "./voice_gate.ts";
 import { VoiceService, fetchKokoroWav, ghostProcess, DEFAULT_TTS_OPTIONS } from "./tts.ts";
 import { spawn } from "node:child_process";
+import { speechLanguage } from "./speech-language.ts";
 
 export interface MainOptions {
   configPath: string;
@@ -196,7 +197,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
           timeoutMs: config.voice.timeoutMs,
         },
         {
-          fetchWav: (text, speed) => fetchKokoroWav(config.voice.url, text, speed, config.voice.timeoutMs, fetch, config.voice.lang),
+          fetchWav: (text, speed) => fetchKokoroWav(config.voice.url, text, speed, config.voice.timeoutMs, fetch, "de", config.voice.profile),
           ghost: (wav) => {
             const o = voice?.options ?? DEFAULT_TTS_OPTIONS;
             if (o.pitchSemitones === 0 && o.tempo === 1) return Promise.resolve(wav); // Qwen3 pur (T11.14)
@@ -320,9 +321,9 @@ export async function startCompanion(opts: MainOptions): Promise<{
       setLang: (lang) => { config.voice.lang = lang; log.info("voice:lang", { lang }); },
         sayText: voice === null
           ? undefined
-          : async (text: string, lang?: string) => {
-              const useLang = lang ?? config.voice.lang;
-              const wav = await fetchKokoroWav(config.voice.url, text, config.voice.speed, config.voice.timeoutMs, fetch, useLang);
+          : async (text, lang) => {
+              const useLang = speechLanguage(text, lang ?? config.voice.lang);
+              const wav = await fetchKokoroWav(config.voice.url, text, config.voice.speed, config.voice.timeoutMs, fetch, useLang, config.voice.profile);
               if (config.voice.pitchSemitones === 0 && config.voice.tempo === 1) return wav; // Qwen3 pur (T11.14)
               const opts = { url: config.voice.url, speed: config.voice.speed, pitchSemitones: config.voice.pitchSemitones, tempo: config.voice.tempo, timeoutMs: config.voice.timeoutMs };
               return ghostProcess(wav, opts, { spawnFn: spawn });

@@ -5,6 +5,7 @@
  * Idle-Ticker/Verfall über die reinen Funktionen aus idle.ts; die Uhr ist
  * injizierbar (Tests), Produktion nutzt Date.now.
  */
+import { MAX_KIOSK_AUDIO_BYTES, type KioskVoiceStart, type KioskVoiceEnd } from "../../protocol/src/kiosk-recording.ts";
 import type { WebServerFrame, WebSnapshotFrame, WebSessionItem } from "./types.ts";
 import { isDecayed, tickDue, nextTickDelayMs, pickTickerSession, tapOnDecayedNyx } from "./idle.ts";
 
@@ -49,6 +50,13 @@ export class App {
   constructor(deps: AppDeps, cb: AppCallbacks) {
     this.deps = deps;
     this.cb = cb;
+  }
+
+  sendKioskRecording(frame: Blob | KioskVoiceStart | KioskVoiceEnd): boolean {
+    const socket = this.ws;
+    if (socket === null || socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > MAX_KIOSK_AUDIO_BYTES) return false;
+    socket.send(frame instanceof Blob ? frame : JSON.stringify(frame));
+    return true;
   }
 
   start(): void {
@@ -120,7 +128,7 @@ export class App {
     } else if (frame.type === "decide_result") {
       // T10.6: Ausnahme-Zustände sichtbar — Ergebnis darf nicht still versickern
       this.cb.onFrame(frame);
-    } else if (frame.type === "voice") {
+    } else if (frame.type === "voice" || frame.type === "voice_recording_status") {
       // T11.5: Nyx-Stimme — Cue-Ankündigung an die UI (Playback + Blase)
       this.cb.onFrame(frame);
     }

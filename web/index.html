@@ -64,6 +64,12 @@
       </div>
       <!-- T17.2: Player-Karte (EPIC-P17) — bis AV-D5 nur Demo-Daten (overlay=player…).
            Fünf Bedientasten; mit „×“ des Blattes sind es sechs. Kein Audio am Kiosk. -->
+      <div id="menu-voice-panel" data-menu-panel="voice" hidden>
+        <button type="button" class="fbtn" id="kiosk-ptt" data-menu-autofocus aria-pressed="false">
+          Zum Sprechen halten
+        </button>
+        <p id="kiosk-recording-note" role="status"></p>
+      </div>
       <div id="menu-player" data-menu-panel="player" hidden>
         <p id="player-title" class="p-title" tabindex="-1" data-menu-autofocus>—</p>
         <p id="player-line2" class="p-line2"></p>

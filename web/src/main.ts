@@ -30,6 +30,7 @@ import { tileDot, tileName, tileSecondLine, sortTiles } from "./tiles.ts";
 import { sayDone, sayTap, type SayGate } from "./say.ts";
 import { takeBodyText } from "./take-text.ts";
 import { createVoiceUnlock, unlockFromGesture, relockAfterBlocked, isAudioLocked } from "./voice-unlock.ts";
+import { createKioskRecorder, KioskPushToTalk, type RecordingStatus } from "./kiosk-recording.ts";
 
 // BUG-0013: Deployments dürfen nicht im 24-h-SW-Check hängen. sw.js ist durch
 // den Build-Stempel byte-verschieden; hier aktiv nachsehen (Start + Foreground)
@@ -114,6 +115,7 @@ async function speakText(speech: string, bubbleBody: string): Promise<void> {
     voiceAudio?.pause();
     if (soundMuted) return;
     unlockAudio();
+    kioskRecording.finish(false);
     const audio = new Audio(URL.createObjectURL(blob));
     voiceAudio = audio;
     await audio.play().catch((err: unknown) => {
@@ -465,6 +467,7 @@ function playVoice(frame: WebVoiceFrame): void {
   showBubble("voice", "Nyx spricht", frame.phrase);
   voiceAudio?.pause();
   if (soundMuted) return; // T11.12: Sound aus — Blase bleibt, Audio nicht
+  kioskRecording.finish(false);
   const audio = new Audio(`/voice/${frame.id}`);
   voiceAudio = audio;
   audio.play().catch((err: unknown) => {
@@ -483,6 +486,7 @@ let hubState: "up" | "down" = "up";
 let hubDownSinceMs: number | null = null;
 let lastSessions: SessionSummary = { total: 0, working: 0, waiting: 0, error: 0 };
 let focusItem: WebSessionItem | null = null;
+let kioskVoiceAvailable = false;
 let wsOffline = true; // bis zum ersten onOfflineChange(false)
 let decayedNow = false;
 /** T16.3: Zustand des Menü-Blatts (menu.ts ist die Wahrheit, hier nur Verdrahtung). */
@@ -789,6 +793,7 @@ const app = new App(
   {
     onFrame: (frame: WebServerFrame) => {
       if (frame.type === "snapshot" || frame.type === "state_change") {
+        if (frame.type === "snapshot") setKioskVoiceAvailable(frame.ui?.kioskVoice === true);
         (globalThis as { __nyxSessions?: WebSessionItem[] }).__nyxSessions = frame.sessionList ?? [];
         lastFrameState = frame.state;
         if (frame.hub !== undefined) {
@@ -814,6 +819,14 @@ const app = new App(
           console.warn("draft_result:", frame.outcome);
         }
         if (currentApproval !== null) openTakePopup();
+      } else if (frame.type === "voice_recording_status") {
+        if (frame.state !== "accepted") kioskRecording.finish(false);
+        $("kiosk-recording-note").textContent = {
+          accepted: "Aufnahme angekommen.",
+          unavailable: "Sprachsteuerung vorübergehend nicht verfügbar.",
+          invalid: "Aufnahme konnte nicht verarbeitet werden.",
+          failed: "Sprachsteuerung fehlgeschlagen.",
+        }[frame.state];
       } else if (frame.type === "voice") {
         // T13.2: Voice-Satz auf die Bühne — nur ohne Fehler und bei gleichem
         // Zustand (applyVoiceSentence), gilt bis der Anzeigezustand wechselt
@@ -829,6 +842,7 @@ const app = new App(
     },
     onOfflineChange: (offline) => {
       wsOffline = offline;
+      if (offline) setKioskVoiceAvailable(false);
       renderStage(stageInput());
       $("conn").textContent = offline ? "offline" : "online";
       $("conn").className = offline ? "down" : "up";
@@ -946,12 +960,13 @@ function showMenuNote(text: string | null): void {
 
 function renderMenuEntries(): void {
   const nav = $("menu-entries");
+  nav.replaceChildren();
   for (const e of MENU_ENTRIES) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "entry";
     b.id = e.id;
-    if (menuEntryAction(e.id, demoPlayerState !== null) === null) {
+    if (menuEntryAction(e.id, demoPlayerState !== null, kioskVoiceAvailable) === null) {
       b.setAttribute("aria-disabled", "true"); // sichtbar inaktiv, nicht im Tab-Lauf
       b.tabIndex = -1;
     }
@@ -965,7 +980,10 @@ function renderMenuEntries(): void {
     label.textContent = e.label;
     const note = document.createElement("span");
     note.className = "e-note";
-    note.textContent = e.id === "menu-media" && demoPlayerState !== null ? "Player-Karte (Demo)" : e.note;
+    note.textContent =
+      e.id === "menu-media" && demoPlayerState !== null ? "Player-Karte (Demo)"
+        : e.id === "menu-voice" && kioskVoiceAvailable ? "Sprachbefehl aufnehmen"
+        : e.note;
     body.append(label, note);
     b.append(icon, body);
     b.addEventListener("click", () => menuEntryTap(e.id));
@@ -976,7 +994,7 @@ function renderMenuEntries(): void {
 function menuEntryTap(id: string): void {
   const entry = MENU_ENTRIES.find((e) => e.id === id);
   if (entry === undefined) return;
-  const action = menuEntryAction(id, demoPlayerState !== null);
+  const action = menuEntryAction(id, demoPlayerState !== null, kioskVoiceAvailable);
   if (action === null) {
     const hint = inactiveHint(entry.label);
     showMenuNote(`${hint.title}: ${hint.body}`);
@@ -1006,6 +1024,7 @@ function menuDispatch(event: MenuEvent): void {
     return;
   }
   if (res.effect === "closed") {
+    kioskRecording.finish(false);
     if (menuDialog().open) menuDialog().close();
     renderMenu();
     // Kommt die Freigabe von außen, gehört der Fokus ihr (Badge); sonst der Menü-Taste
@@ -1052,6 +1071,62 @@ function renderPlayerPanel(snapshot: PlayerSnapshot): void {
 function onPlayerControl(): void {
   showMenuNote(demoDisplay === null ? "Medien sind noch nicht angebunden." : "Demo — im Demo-Modus wird nichts gesendet.");
 }
+
+function setKioskVoiceAvailable(available: boolean): void {
+  if (available === kioskVoiceAvailable) return;
+  kioskVoiceAvailable = available;
+  if (!available && menuState.panel === "voice") menuDispatch({ type: "request_close" });
+  renderMenuEntries();
+}
+
+const recordingNotes: Record<RecordingStatus, string> = {
+  idle: "",
+  requesting: "Mikrofon wird geöffnet …",
+  recording: "Aufnahme läuft.",
+  submitted: "Aufnahme wird übertragen …",
+  unavailable: "Aufnahme nicht verfügbar.",
+  failed: "Mikrofon oder Aufnahme fehlgeschlagen.",
+};
+const kioskPtt = $("kiosk-ptt");
+const kioskRecording = new KioskPushToTalk({
+  canRecord: () => kioskVoiceAvailable && !wsOffline && currentApproval === null &&
+    document.visibilityState === "visible" && !sayGate.inFlight &&
+    (voiceAudio === null || voiceAudio.paused || voiceAudio.ended),
+  getStream: () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }),
+  createRecorder: createKioskRecorder,
+  send: (frame) => app.sendKioskRecording(frame),
+  status: (status) => {
+    kioskPtt.setAttribute("aria-pressed", String(status === "recording"));
+    $("kiosk-recording-note").textContent = recordingNotes[status];
+  },
+  setTimer: (fn, delay) => window.setTimeout(fn, delay),
+  clearTimer: (timer) => window.clearTimeout(timer),
+});
+kioskPtt.addEventListener("pointerdown", (event) => {
+  if (!event.isPrimary || event.button !== 0) return;
+  kioskPtt.setPointerCapture(event.pointerId);
+  void kioskRecording.start(nyxLang);
+});
+kioskPtt.addEventListener("pointerup", (event) => {
+  if (event.isPrimary) kioskRecording.finish(true);
+});
+kioskPtt.addEventListener("pointercancel", () => kioskRecording.finish(false));
+kioskPtt.addEventListener("keydown", (event) => {
+  if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+    event.preventDefault();
+    void kioskRecording.start(nyxLang);
+  }
+});
+kioskPtt.addEventListener("keyup", (event) => {
+  if (event.key === " " || event.key === "Enter") {
+    event.preventDefault();
+    kioskRecording.finish(true);
+  }
+});
+kioskPtt.addEventListener("blur", () => kioskRecording.finish(false));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") kioskRecording.finish(false);
+});
 
 renderMenuEntries();
 for (const control of PLAYER_CONTROLS) {

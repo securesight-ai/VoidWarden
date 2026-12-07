@@ -89,7 +89,7 @@ interface WsClient {
 }
 
 /** Öffnet einen WS-Client; destroy() beendet hart (kein FIN-Warten). */
-async function wsConnect(port: number): Promise<WsClient> {
+async function wsConnect(port: number, origin = `http://127.0.0.1:${port}`): Promise<WsClient> {
   const socket = connect(port, "127.0.0.1");
   socket.on("error", () => undefined); // nach destroy erwartbare ECONNRESET schlucken
   await new Promise<void>((resolve, reject) => {
@@ -98,7 +98,7 @@ async function wsConnect(port: number): Promise<WsClient> {
   });
   const key = createHash("sha1").update(String(Math.random())).digest("base64");
   socket.write(
-    `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+    `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${origin}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
   );
   // Handshake-Antwort lesen bis \r\n\r\n; Rest-Bytes (oft schon der snapshot) mitnehmen
   const leftover: Buffer[] = [];
@@ -157,16 +157,17 @@ async function wsConnect(port: number): Promise<WsClient> {
       }),
     send: (obj) => {
       // Client-Frames müssen maskiert sein (RFC 6455 §5.3)
-      const payload = Buffer.from(JSON.stringify(obj), "utf8");
+      const binary = Buffer.isBuffer(obj);
+      const payload = binary ? obj : Buffer.from(JSON.stringify(obj), "utf8");
       const mask = Buffer.from([0x11, 0x22, 0x33, 0x44]);
       let header: Buffer;
       if (payload.length < 126) {
         header = Buffer.alloc(2);
-        header.writeUInt8(0x81, 0);
+        header.writeUInt8(binary ? 0x82 : 0x81, 0);
         header.writeUInt8(0x80 | payload.length, 1);
       } else {
         header = Buffer.alloc(4);
-        header.writeUInt8(0x81, 0);
+        header.writeUInt8(binary ? 0x82 : 0x81, 0);
         header.writeUInt8(0x80 | 126, 1);
         header.writeUInt16BE(payload.length, 2);
       }
@@ -414,4 +415,45 @@ test("WebServer: /voice/:id liefert WAV, unbekannte ID → 404", async (t) => {
   assert.equal(body[0], 0x52);
   const miss = await fetch(`http://127.0.0.1:${port}/voice/gibtsnicht`);
   assert.equal(miss.status, 404);
+});
+
+test("Kiosk-WS: Start, binäres Audio und Ende gehen zum Fake-Handler, Freigaben sperren den Pfad", { timeout: 5000 }, async (t) => {
+  const ref = stateRef();
+  ref.set(baseFrame());
+  const received: Buffer[] = [];
+  const server = new WebServer({
+    host: "127.0.0.1", port: 0, optInAllInterfaces: false, heartbeatMs: 60_000,
+    getWebState: ref.getWebState, decide: null, log: quietLog,
+    onKioskRecording: async ({ audio }) => { received.push(audio); },
+  });
+  await server.start();
+  t.after(() => server.stop());
+  const client = await wsConnect(serverPort(server));
+  t.after(() => client.destroy());
+  const snapshot = await client.next();
+  assert.ok(snapshot.type === "snapshot" && snapshot.ui?.kioskVoice === true);
+  const start = { type: "voice_start", lang: "de", mime: "audio/webm" };
+  client.send(start);
+  client.send(Buffer.from([0x00, 0xff, 0x11]));
+  client.send({ type: "voice_end", submit: true });
+  assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "accepted" });
+  assert.deepEqual(received, [Buffer.from([0x00, 0xff, 0x11])]);
+
+  client.send(start);
+  client.send(Buffer.from([0x43]));
+  // Wait for the bytes to cross the socket before changing the fake Hub.
+  client.send({ type: "voice_end", submit: false });
+  ref.set(baseFrame({ approval: approvalWith({}) }));
+  server.onState();
+  assert.equal((await client.next()).type, "state_change");
+  client.send(start);
+  assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "unavailable" });
+  assert.equal(received.length, 1);
+
+  const other = await wsConnect(serverPort(server), "https://other.invalid");
+  t.after(() => other.destroy());
+  const blocked = await other.next();
+  assert.ok(blocked.type === "snapshot" && blocked.ui?.kioskVoice !== true);
+  other.send(start);
+  assert.deepEqual(await other.next(), { type: "voice_recording_status", state: "unavailable" });
 });

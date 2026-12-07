@@ -20,6 +20,8 @@ import type { AggregateResult, PendingApproval, SessionSummary } from "./aggrega
 import type { DecideOutcome } from "./decide.ts";
 import type { DraftOutcome } from "./draft.ts";
 import type { Logger } from "./log.ts";
+import { kioskVoiceControl, MAX_KIOSK_AUDIO_CHUNK, MAX_KIOSK_RECORDING_MS, type KioskVoiceStatus } from "../../protocol/src/kiosk-recording.ts";
+import { KioskRecording, type CompletedKioskRecording } from "./kiosk-recording.ts";
 
 export interface WebSessionItem {
   id: string;
@@ -53,7 +55,7 @@ export interface WebSnapshotFrame {
   approval: PendingApproval | null;
   hub: "up" | "down";
   /** T13.5/P10-Retro: UI-Vorgaben aus der Config — additiv, nur gesetzt, wenn die Schlüssel stehen. */
-  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean };
+  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean; kioskVoice?: boolean };
 }
 
 export interface WebStateChangeFrame {
@@ -112,7 +114,8 @@ export type WebServerFrame =
   | WebHeartbeatFrame
   | WebDecideResultFrame
   | WebVoiceFrame
-  | WebDraftResultFrame;
+  | WebDraftResultFrame
+  | KioskVoiceStatus;
 
 /**
  * W9 (T10.6): Der Web-Decide-Proxy entscheidet nur, wenn die action_id der
@@ -136,6 +139,7 @@ export interface WebServerOptions {
   /** Voice → Hub-Composer (ADR-0069); null = kein Entwurf vom Kiosk. */
   putDraft?: ((sessionId: string, text: string) => Promise<DraftOutcome>) | null;
   staticDir?: string;
+  onKioskRecording?: (recording: CompletedKioskRecording) => Promise<void>;
   /** EPIC-P11 T11.5: WAV-Cue-Auslieferung für /voice/:id; undefined/null = Endpoint 404. */
   /** T11.12: /say — beliebigen Text via TTS-Kette sprechen; undefined = Endpoint deaktiviert. */
   sayText?: ((text: string, lang?: "de" | "en") => Promise<Uint8Array>) | undefined;
@@ -158,6 +162,8 @@ const MIME: Record<string, string> = {
 
 interface ClientEntry {
   socket: Socket;
+  recording: KioskRecording | null;
+  recordingTimer: ReturnType<typeof setTimeout> | null;
   send: (frame: WebServerFrame) => void;
 }
 
@@ -247,7 +253,13 @@ export class WebServer {
     const frame: WebServerFrame = first
       ? { type: "snapshot", seq: current.seq, ...current.frame }
       : { type: "state_change", seq: current.seq, ...current.frame };
-    for (const s of this.sockets) s.send(frame);
+    for (const s of this.sockets) {
+      if (current.frame.approval !== null) this.clearRecording(s);
+      // A connection opened before the first Hub poll also needs capabilities.
+      s.send(frame.type === "snapshot" && s.recording !== null
+        ? { ...frame, ui: { ...frame.ui, kioskVoice: true } }
+        : frame);
+    }
   }
 
   /** EPIC-P11 T11.5: Voice-Cue an alle Clients broadcasten (nach Synthese). */
@@ -274,8 +286,14 @@ export class WebServer {
         `Sec-WebSocket-Accept: ${wsAccept(key)}\r\n\r\n`,
     );
     socket.setTimeout(this.opts.heartbeatMs * 3);
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    const voiceAvailable = this.opts.onKioskRecording !== undefined && host !== undefined &&
+      (origin === `http://${host}` || origin === `https://${host}`);
     const entry: ClientEntry = {
       socket,
+      recording: voiceAvailable ? new KioskRecording() : null,
+      recordingTimer: null,
       send: (frame) => {
         if (!socket.destroyed && socket.writable) this.sendFrame(socket, frame);
       },
@@ -284,13 +302,17 @@ export class WebServer {
     const current = this.opts.getWebState();
     if (current !== null) {
       this.lastSentSeq = Math.max(this.lastSentSeq, current.seq);
-      entry.send({ type: "snapshot", seq: current.seq, ...current.frame });
+      const frame = current.frame;
+      entry.send({ type: "snapshot", seq: current.seq, ...frame,
+        ...(voiceAvailable ? { ui: { ...frame.ui, kioskVoice: true } } : {}),
+      });
     }
     let buffer: Uint8Array = Buffer.alloc(0);
     socket.on("data", (chunk: Buffer) => {
       buffer = this.handleClientData(entry, Buffer.concat([buffer as Buffer, chunk]));
     });
     const remove = () => {
+      this.clearRecording(entry);
       this.sockets.delete(entry);
       this.opts.log.info("web:ws_closed", { clients: this.sockets.size });
     };
@@ -319,6 +341,12 @@ export class WebServer {
         len = Number(chunk.readBigUInt64BE(offset + 2));
         headerLen = 10;
       }
+      const lengthLimit = opcode === 0x2 ? MAX_KIOSK_AUDIO_CHUNK : 65_536;
+      if (!Number.isSafeInteger(len) || len > lengthLimit || (opcode === 0x2 && (!masked || (b0 & 0x80) === 0))) {
+        this.opts.log.warn("web:ws_invalid_frame", { opcode });
+        entry.socket.destroy();
+        return Buffer.alloc(0);
+      }
       const maskLen = masked ? 4 : 0;
       if (offset + headerLen + maskLen + len > chunk.length) return chunk.subarray(offset);
       const maskKey = chunk.subarray(offset + headerLen, offset + headerLen + maskLen);
@@ -342,6 +370,11 @@ export class WebServer {
         entry.socket.write(pong);
       } else if (opcode === 0x1) {
         this.handleClientMessage(entry, payload.toString("utf8"));
+      } else if (opcode === 0x2) {
+        if (entry.recording?.append(payload, Date.now()) !== true) {
+          this.clearRecording(entry);
+          entry.send({ type: "voice_recording_status", state: "invalid" });
+        }
       }
       offset += headerLen + maskLen + len;
     }
@@ -356,7 +389,15 @@ export class WebServer {
       this.opts.log.warn("web:ws_bad_message", {});
       return;
     }
+    if (msg === null || typeof msg !== "object") {
+      this.opts.log.warn("web:ws_bad_message", {});
+      return;
+    }
     const m = msg as { type?: string; action_id?: unknown; decision?: unknown; session_id?: unknown; text?: unknown };
+    if (m.type === "voice_start" || m.type === "voice_end") {
+      this.handleRecordingControl(entry, msg);
+      return;
+    }
     if (m.type === "draft") {
       this.handleDraftMessage(entry, m);
       return;
@@ -397,6 +438,54 @@ export class WebServer {
         });
         this.opts.log.warn("web:decide_error", { error: String(err).slice(0, 120) });
       });
+  }
+
+  private clearRecording(entry: ClientEntry): void {
+    entry.recording?.cancel();
+    if (entry.recordingTimer !== null) clearTimeout(entry.recordingTimer);
+    entry.recordingTimer = null;
+  }
+
+  private handleRecordingControl(entry: ClientEntry, input: unknown): void {
+    const recording = entry.recording;
+    const onRecording = this.opts.onKioskRecording;
+    const current = this.opts.getWebState();
+    if (recording === null || onRecording === undefined || current?.frame.approval !== null) {
+      this.clearRecording(entry);
+      entry.send({ type: "voice_recording_status", state: "unavailable" });
+      return;
+    }
+    const frame = kioskVoiceControl(input);
+    if (frame === null) {
+      this.clearRecording(entry);
+      entry.send({ type: "voice_recording_status", state: "invalid" });
+      return;
+    }
+    const now = Date.now();
+    if (frame.type === "voice_start") {
+      if (!recording.start(frame, now)) {
+        this.clearRecording(entry);
+        entry.send({ type: "voice_recording_status", state: "invalid" });
+        return;
+      }
+      entry.recordingTimer = setTimeout(() => this.clearRecording(entry), MAX_KIOSK_RECORDING_MS + 1000);
+      entry.recordingTimer.unref();
+      return;
+    }
+    const audio = recording.finish(frame.submit, now);
+    this.clearRecording(entry);
+    if (!frame.submit) return;
+    if (audio === null) {
+      entry.send({ type: "voice_recording_status", state: "invalid" });
+      return;
+    }
+    void Promise.resolve().then(() => onRecording(audio)).then(
+      () => entry.send({ type: "voice_recording_status", state: "accepted" }),
+      () => {
+        this.opts.log.warn("web:kiosk_recording_failed", {});
+        entry.send({ type: "voice_recording_status", state: "failed" });
+      },
+    );
   }
 
   private handleDraftMessage(entry: ClientEntry, m: { session_id?: unknown; text?: unknown }): void {

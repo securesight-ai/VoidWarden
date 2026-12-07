@@ -23,6 +23,7 @@
     "build:fw": "pio run -e esp32 -d firmware",
     "check:protocol": "node scripts/check-protocol.mjs",
     "check:assets": "node tools/assets/check-assets.mjs",
+    "check:golden": "node scripts/web-golden.mjs",
     "check:commits": "node scripts/check-commits.mjs",
     "test:hub": "node scripts/test-hub.mjs",
     "test:hil": "node scripts/test-hil.mjs",
@@ -35,7 +36,7 @@
     "preview:nyx": "node scripts/preview-nyx.mjs",
     "status": "node companion/src/cli.ts status",
     "status:watch": "node companion/src/cli.ts status --watch",
-    "gate": "npm run typecheck && npm run lint && npm test && npm run test:fw && npm run build:fw && npm run check:protocol && npm run check:assets && npm run check:commits",
+    "gate": "npm run typecheck && npm run lint && npm test && npm run test:fw && npm run build:fw && npm run check:protocol && npm run check:assets && npm run check:golden && npm run check:commits",
     "touch:log": "node scripts/hil/touch-log.mjs",
     "touch:calibrate": "node scripts/hil/touch-calibrate.mjs",
     "hil:approval-demo": "node scripts/hil/approval-demo.mjs"

@@ -130,6 +130,16 @@ async function speakLastMessage(): Promise<void> {
   await speakText(speech, msg);
 }
 
+/**
+ * Status der zuletzt aktiven Session — als Blase und als Stimme (BUG-0018). Die
+ * eine Funktion für beide Wege: den Tipp auf Nyx und den Menü-Eintrag „Status“
+ * (EPIC-P18 T18.5 — derselbe Text, AC-P18-7).
+ */
+function showFocusStatus(): void {
+  bubbleState = dismissBubble(bubbleState);
+  void speakFocusStatus();
+}
+
 /** Körper-Tap: Status-Blase + dieselbe Info sprechen (BUG-0018). */
 async function speakFocusStatus(): Promise<void> {
   if (focusItem === null) {
@@ -841,8 +851,7 @@ $("stage").addEventListener("click", (ev: MouseEvent) => {
     return;
   }
   if (focusItem !== null) {
-    bubbleState = dismissBubble(bubbleState);
-    void speakFocusStatus();
+    showFocusStatus();
     return;
   }
   if (decayedNow) {
@@ -953,13 +962,19 @@ function renderMenuEntries(): void {
 function menuEntryTap(id: string): void {
   const entry = MENU_ENTRIES.find((e) => e.id === id);
   if (entry === undefined) return;
-  const target = menuEntryAction(id);
-  if (target === null) {
+  const action = menuEntryAction(id);
+  if (action === null) {
     const hint = inactiveHint(entry.label);
     showMenuNote(`${hint.title}: ${hint.body}`);
     return;
   }
-  menuDispatch({ type: "show_panel", panel: target });
+  if (action.type === "status") {
+    // Die Blase lebt im Band — erst schließen, sonst läge sie hinter dem Blatt
+    menuDispatch({ type: "request_close" });
+    showFocusStatus();
+    return;
+  }
+  menuDispatch({ type: "show_panel", panel: action.panel });
 }
 
 function menuDispatch(event: MenuEvent): void {

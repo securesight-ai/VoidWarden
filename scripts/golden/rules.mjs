@@ -35,10 +35,11 @@ const fmt = (n) => String(Math.round(n * 100) / 100);
  *   header/stage/nyx/line/sentence/attn/band/footer/menuBtn/take/menu,
  *   takeOpen/menuOpen (sichtbar), menuBtnDisabled, footerHitInTake,
  *   activeId (id des fokussierten Elements), buttons [{id,w,h}] (sichtbar),
- *   shown/hidden ({selektor: boolean} für die beobachteten Selektoren).
+ *   shown/hidden ({selektor: boolean} für die beobachteten Selektoren),
+ *   bubbleText (Text der sichtbaren Blase oder null).
  * @param expect { takeOpen?, menuOpen?, activeId?, menuBtnDisabled?, shown?,
- *   hidden? } — was für den Fall gelten muss (shown/hidden: Selektorlisten aus
- *   geo.shown/geo.hidden); was fehlt, wird nicht gerügt.
+ *   hidden?, bubbleIncludes? } — was für den Fall gelten muss (shown/hidden:
+ *   Selektorlisten aus geo.shown/geo.hidden); was fehlt, wird nicht gerügt.
  * @returns {string[]} Verstöße; leer = grün.
  */
 export function checkGeometry(geo, expect = {}) {
@@ -102,6 +103,13 @@ export function checkGeometry(geo, expect = {}) {
   }
   for (const sel of expect.hidden ?? []) {
     if (geo.hidden?.[sel] !== true) problems.push(`${sel} sollte verborgen sein, ist aber sichtbar`);
+  }
+  // Sichtbare Blase mit verlangtem Text (geo.bubbleText: null = keine Blase)
+  if (expect.bubbleIncludes !== undefined) {
+    const text = geo.bubbleText ?? null;
+    if (text === null || !text.includes(expect.bubbleIncludes)) {
+      problems.push(`Blase zeigt ${text === null ? "nichts" : `„${text}“`}, erwartet wäre Text mit „${expect.bubbleIncludes}“`);
+    }
   }
   // Vorrang der Freigabe: solange eine wartet, öffnet die Taste kein Blatt
   if (expect.menuBtnDisabled !== undefined && geo.menuBtnDisabled !== expect.menuBtnDisabled) {

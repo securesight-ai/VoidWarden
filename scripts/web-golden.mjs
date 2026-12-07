@@ -52,18 +52,25 @@ const PROFILES = [
 
 /**
  * Je Fall: Demo-Abfrage, was gelten muss, was zusätzlich maskiert bleibt. `after`
- * ist eine Geste/Taste vor der Messung; `noImage` prüft nur (das Bild sähe aus
- * wie ein anderes des Profils).
+ * ist eine Geste/Taste vor der Messung (oder eine Folge davon); `settle` ist die
+ * Wartezeit danach; `noImage` prüft nur (das Bild sähe aus wie ein anderes).
  */
 const CASES = [
   { id: "idle", query: "demo=idle", expect: { takeOpen: false } },
   { id: "freigabe", query: "demo=approval", expect: { takeOpen: false } },
   { id: "freigabe-offen", query: "demo=approval&overlay=take", expect: { takeOpen: true }, mask: ["#take-meta"] },
-  { id: "menu", query: "demo=idle&overlay=menu", expect: { takeOpen: false, menuOpen: true, activeId: "menu-tutorial", shown: ["#menu-entries"], hidden: ["#menu-help"] } },
+  { id: "menu", query: "demo=idle&overlay=menu", expect: { takeOpen: false, menuOpen: true, activeId: "menu-status", shown: ["#menu-entries"], hidden: ["#menu-help"] } },
   { id: "tutorial", query: "demo=idle&overlay=tutorial", expect: { takeOpen: false, menuOpen: true, activeId: "menu-help-title", shown: ["#menu-help"], hidden: ["#menu-entries"] } },
   { id: "menu-esc", query: "demo=idle&overlay=menu", after: "escape", noImage: true, expect: { takeOpen: false, menuOpen: false, activeId: "menu-btn" } },
-  { id: "menu-tab", query: "demo=idle&overlay=menu", after: "tab", noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-close" } },
+  // Fokus-Reihenfolge (T16.3): × → Status → Tutorial, am Ende beginnt es vorn
+  { id: "menu-tab", query: "demo=idle&overlay=menu", after: "tab", noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-tutorial" } },
+  { id: "menu-tab-wrap", query: "demo=idle&overlay=menu", after: ["tab", "tab"], noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-close" } },
+  { id: "menu-shift-tab", query: "demo=idle&overlay=menu", after: ["shift-tab", "shift-tab"], noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-tutorial" } },
+  // Im Panel: × → Zurück
+  { id: "tutorial-tab", query: "demo=idle&overlay=tutorial", after: "tab", noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-close" } },
+  { id: "tutorial-tab-wrap", query: "demo=idle&overlay=tutorial", after: ["tab", "tab"], noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-back" } },
   { id: "menu-blocked", query: "demo=approval", after: "tap-menu", noImage: true, expect: { takeOpen: false, menuOpen: false, menuBtnDisabled: true } },
+  { id: "status", query: "demo=idle&overlay=menu", after: "tap-status", settle: 2600, noImage: true, expect: { takeOpen: false, menuOpen: false, activeId: "menu-btn", bubbleIncludes: "Keine Session im Fokus." } },
 ];
 
 const AFTER = {
@@ -71,6 +78,8 @@ const AFTER = {
   tab: (page) => page.keyboard.press("Tab"),
   // force: die Taste trägt bei wartender Freigabe aria-disabled — ein echter Tipp trifft sie trotzdem
   "tap-menu": (page) => page.locator("#menu-btn").click({ force: true }),
+  "tap-status": (page) => page.locator("#menu-status").click(),
+  "shift-tab": (page) => page.keyboard.press("Shift+Tab"),
 };
 
 /** Selektoren, deren Fläche nie pixelgleich ist (Animation), in Geräte-Pixeln. */
@@ -140,6 +149,7 @@ const measure = ({ animated, watch, mask }) => {
     menuOpen: shown(document.querySelector("#menu")),
     menuBtnDisabled: document.querySelector("#menu-btn")?.getAttribute("aria-disabled") === "true",
     activeId: document.activeElement === null ? null : document.activeElement.id,
+    bubbleText: shown(document.querySelector("#bubble")) ? (document.querySelector("#bubble").textContent ?? "") : null,
     footerHitInTake: hit !== null && hit.closest("#take") !== null,
     buttons: [...document.querySelectorAll("#footer button, #menu button")]
       .filter((b) => shown(b))
@@ -208,8 +218,8 @@ try {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(400); // Satz-Typewriter und Layout beruhigen sich
       if (c.after !== undefined) {
-        await AFTER[c.after](page);
-        await page.waitForTimeout(150); // close-Ereignis und Fokuswechsel
+        for (const step of Array.isArray(c.after) ? c.after : [c.after]) await AFTER[step](page);
+        await page.waitForTimeout(c.settle ?? 150); // close-Ereignis, Fokuswechsel, Blasen-Typewriter
       }
       const geo = await page.evaluate(measure, { animated: ANIMATED, watch: WATCH, mask: c.mask ?? [] });
       for (const problem of checkGeometry(geo, c.expect)) fail(`${name}: ${problem}`);

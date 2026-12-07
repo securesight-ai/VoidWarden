@@ -69,17 +69,23 @@ export const INACTIVE_NOTE = "noch nicht verfügbar";
 export const MENU_ENTRIES: readonly MenuEntry[] = [
   { id: "menu-voice", label: "Sprachsteuerung", note: INACTIVE_NOTE, available: false, icon: "\u{1F3A4}" },
   { id: "menu-media", label: "Medien", note: INACTIVE_NOTE, available: false, icon: "\u{266B}" },
-  { id: "menu-status", label: "Status", note: INACTIVE_NOTE, available: false, icon: "\u{25CF}" },
+  { id: "menu-status", label: "Status", note: "Zuletzt aktive Session", available: true, icon: "\u{25CF}" },
   { id: "menu-tutorial", label: "Tutorial", note: "So bedienst du Nyx", available: true, icon: "?" },
 ];
 
-const ENTRY_PANELS: Readonly<Record<string, MenuPanel>> = { "menu-tutorial": "help" };
+/** Was ein Tipp auf einen Eintrag auslöst. */
+export type MenuEntryAction = { type: "panel"; panel: MenuPanel } | { type: "status" };
 
-/** Was ein Tipp auf den Eintrag auslöst: das Ziel-Panel — oder null (keine Folgefunktion). */
-export function menuEntryAction(id: string): MenuPanel | null {
+const ENTRY_ACTIONS: Readonly<Record<string, MenuEntryAction>> = {
+  "menu-status": { type: "status" },
+  "menu-tutorial": { type: "panel", panel: "help" },
+};
+
+/** Was ein Tipp auf den Eintrag auslöst — oder null (keine Folgefunktion). */
+export function menuEntryAction(id: string): MenuEntryAction | null {
   const entry = MENU_ENTRIES.find((e) => e.id === id);
   if (entry === undefined || !entry.available) return null;
-  return ENTRY_PANELS[entry.id] ?? null;
+  return ENTRY_ACTIONS[entry.id] ?? null;
 }
 
 /** Hinweis für die Menü-Taste, solange eine Freigabe wartet (Vorrang, AC-P16-10). */

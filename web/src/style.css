@@ -326,3 +326,5 @@ dialog button { width: 100%; padding: .7rem; border-radius: 10px;
 #kiosk-ptt { min-width: 44px; min-height: 44px; touch-action: none; user-select: none; }
 #kiosk-ptt[aria-pressed="true"] { border-color: var(--st-error); color: var(--st-error); }
 #kiosk-recording-note { min-height: 1.4em; margin-top: .5rem; }
+
+#kiosk-preview .fbtn { min-width: 44px; min-height: 44px; margin-top: .5rem; }

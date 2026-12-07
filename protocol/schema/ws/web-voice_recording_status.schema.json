@@ -16,7 +16,9 @@
         "accepted",
         "unavailable",
         "invalid",
-        "failed"
+        "failed",
+        "confirmed",
+        "cancelled"
       ]
     }
   }

@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://voidwarden.dev/protocol/ws/web-voice_confirmation.schema.json",
+  "type": "object",
+  "required": [
+    "type",
+    "id",
+    "submit"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "voice_confirmation"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "submit": {
+      "type": "boolean"
+    }
+  }
+}

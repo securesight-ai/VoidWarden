@@ -1,3 +1,4 @@
+import type { KioskVoiceConfirmation } from "../../protocol/src/kiosk-confirmation.ts";
 /**
  * WS-Client + App-Logik (EPIC-P10 T10.4/T10.5): verbindet sich zum Companion
  * (gleicher Host, Port 8791; im LAN über die Companion-URL). Reconnect mit
@@ -52,7 +53,7 @@ export class App {
     this.cb = cb;
   }
 
-  sendKioskRecording(frame: Blob | KioskVoiceStart | KioskVoiceEnd): boolean {
+  sendKioskRecording(frame: Blob | KioskVoiceStart | KioskVoiceEnd | KioskVoiceConfirmation): boolean {
     const socket = this.ws;
     if (socket === null || socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > MAX_KIOSK_AUDIO_BYTES) return false;
     socket.send(frame instanceof Blob ? frame : JSON.stringify(frame));
@@ -128,7 +129,7 @@ export class App {
     } else if (frame.type === "decide_result") {
       // T10.6: Ausnahme-Zustände sichtbar — Ergebnis darf nicht still versickern
       this.cb.onFrame(frame);
-    } else if (frame.type === "voice" || frame.type === "voice_recording_status") {
+    } else if (frame.type === "voice" || frame.type === "voice_recording_status" || frame.type === "voice_preview") {
       // T11.5: Nyx-Stimme — Cue-Ankündigung an die UI (Playback + Blase)
       this.cb.onFrame(frame);
     }

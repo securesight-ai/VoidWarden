@@ -310,6 +310,13 @@ einen Zustandswechsel verzögern.
   Schließen und eine wartende Freigabe brechen ab. Binäres Audio bleibt auf dem
   WebSocket zwischen `voice_start` und `voice_end`. Der Handler erhält nur
   vollständige, begrenzte Aufnahmen. Das Board bekommt keine Audiodaten.
+- Vorschau für Sprachbefehle (EPIC-P16 T16.6): Ein Plan wird vor jeder
+  Schreibaktion im Menü angezeigt. Die Bestätigung gilt einmalig für diesen
+  Plan und diese Verbindung, höchstens zehn Sekunden. Möglich sind „Ausführen“
+  oder das feste Wort „ja“ beziehungsweise „yes“ in der Plansprache.
+  „Abbrechen“, Verbergen und eine wartende Freigabe verwerfen den Plan.
+  Die Anbindung für die reale Ausführung folgt mit AV-D4.
+
 
 - Fragen des Agents (`kind=question`, `AskUserQuestion`): gleicher Screen mit Kopfzeile „FRAGE“, ohne
   Zonen und mit dem Hinweis „Am Rechner beantworten“. Eine Frage ist nie am Gerät entscheidbar, auch

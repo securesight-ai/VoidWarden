@@ -22,6 +22,8 @@ import type { DraftOutcome } from "./draft.ts";
 import type { Logger } from "./log.ts";
 import { kioskVoiceControl, MAX_KIOSK_AUDIO_CHUNK, MAX_KIOSK_RECORDING_MS, type KioskVoiceStatus } from "../../protocol/src/kiosk-recording.ts";
 import { KioskRecording, type CompletedKioskRecording } from "./kiosk-recording.ts";
+import { kioskVoiceConfirmation, type KioskVoicePreview } from "../../protocol/src/kiosk-confirmation.ts";
+import { KioskConfirmation, type KioskPlanOffer } from "./kiosk-confirmation.ts";
 
 export interface WebSessionItem {
   id: string;
@@ -115,7 +117,8 @@ export type WebServerFrame =
   | WebDecideResultFrame
   | WebVoiceFrame
   | WebDraftResultFrame
-  | KioskVoiceStatus;
+  | KioskVoiceStatus
+  | KioskVoicePreview;
 
 /**
  * W9 (T10.6): Der Web-Decide-Proxy entscheidet nur, wenn die action_id der
@@ -139,7 +142,10 @@ export interface WebServerOptions {
   /** Voice → Hub-Composer (ADR-0069); null = kein Entwurf vom Kiosk. */
   putDraft?: ((sessionId: string, text: string) => Promise<DraftOutcome>) | null;
   staticDir?: string;
-  onKioskRecording?: (recording: CompletedKioskRecording) => Promise<void>;
+  onKioskRecording?: (
+    recording: CompletedKioskRecording,
+    confirmationId: string | null,
+  ) => Promise<void | { kind: "plan"; plan: KioskPlanOffer } | { kind: "confirmation"; text: string }>;
   /** EPIC-P11 T11.5: WAV-Cue-Auslieferung für /voice/:id; undefined/null = Endpoint 404. */
   /** T11.12: /say — beliebigen Text via TTS-Kette sprechen; undefined = Endpoint deaktiviert. */
   sayText?: ((text: string, lang?: string) => Promise<Uint8Array>) | undefined;
@@ -164,6 +170,10 @@ interface ClientEntry {
   socket: Socket;
   recording: KioskRecording | null;
   recordingTimer: ReturnType<typeof setTimeout> | null;
+  confirmation: KioskConfirmation;
+  recordingPlanId: string | null;
+  voiceBusy: boolean;
+  voiceEpoch: number;
   send: (frame: WebServerFrame) => void;
 }
 
@@ -254,7 +264,11 @@ export class WebServer {
       ? { type: "snapshot", seq: current.seq, ...current.frame }
       : { type: "state_change", seq: current.seq, ...current.frame };
     for (const s of this.sockets) {
-      if (current.frame.approval !== null) this.clearRecording(s);
+      if (current.frame.approval !== null) {
+        s.voiceEpoch += 1;
+        this.clearRecording(s);
+        s.confirmation.cancel();
+      }
       // A connection opened before the first Hub poll also needs capabilities.
       s.send(frame.type === "snapshot" && s.recording !== null
         ? { ...frame, ui: { ...frame.ui, kioskVoice: true } }
@@ -294,6 +308,10 @@ export class WebServer {
       socket,
       recording: voiceAvailable ? new KioskRecording() : null,
       recordingTimer: null,
+      confirmation: new KioskConfirmation(),
+      recordingPlanId: null,
+      voiceBusy: false,
+      voiceEpoch: 0,
       send: (frame) => {
         if (!socket.destroyed && socket.writable) this.sendFrame(socket, frame);
       },
@@ -313,6 +331,7 @@ export class WebServer {
     });
     const remove = () => {
       this.clearRecording(entry);
+      entry.confirmation.cancel();
       this.sockets.delete(entry);
       this.opts.log.info("web:ws_closed", { clients: this.sockets.size });
     };
@@ -398,6 +417,14 @@ export class WebServer {
       this.handleRecordingControl(entry, msg);
       return;
     }
+    if (m.type === "voice_confirmation") {
+      const confirmation = kioskVoiceConfirmation(msg);
+      if (confirmation === null || !this.canAcceptVoice(entry)) return;
+      const run = entry.confirmation.accept(confirmation, Date.now());
+      if (run !== null) this.runConfirmedPlan(entry, run);
+      else entry.send({ type: "voice_recording_status", state: "cancelled" });
+      return;
+    }
     if (m.type === "draft") {
       this.handleDraftMessage(entry, m);
       return;
@@ -444,13 +471,31 @@ export class WebServer {
     entry.recording?.cancel();
     if (entry.recordingTimer !== null) clearTimeout(entry.recordingTimer);
     entry.recordingTimer = null;
+    entry.recordingPlanId = null;
+  }
+
+  private canAcceptVoice(entry: ClientEntry): boolean {
+    return !entry.socket.destroyed && entry.recording !== null &&
+      this.opts.getWebState()?.frame.approval === null;
+  }
+
+  private runConfirmedPlan(entry: ClientEntry, run: () => Promise<void>): void {
+    entry.voiceBusy = true;
+    void Promise.resolve().then(run).then(
+      () => entry.send({ type: "voice_recording_status", state: "confirmed" }),
+      () => this.failVoice(entry),
+    ).finally(() => { entry.voiceBusy = false; });
+  }
+
+  private failVoice(entry: ClientEntry): void {
+    this.opts.log.warn("web:kiosk_recording_failed", {});
+    entry.send({ type: "voice_recording_status", state: "failed" });
   }
 
   private handleRecordingControl(entry: ClientEntry, input: unknown): void {
     const recording = entry.recording;
     const onRecording = this.opts.onKioskRecording;
-    const current = this.opts.getWebState();
-    if (recording === null || onRecording === undefined || current?.frame.approval !== null) {
+    if (recording === null || onRecording === undefined || !this.canAcceptVoice(entry) || entry.voiceBusy) {
       this.clearRecording(entry);
       entry.send({ type: "voice_recording_status", state: "unavailable" });
       return;
@@ -468,24 +513,44 @@ export class WebServer {
         entry.send({ type: "voice_recording_status", state: "invalid" });
         return;
       }
+      entry.recordingPlanId = entry.confirmation.currentId(now);
       entry.recordingTimer = setTimeout(() => this.clearRecording(entry), MAX_KIOSK_RECORDING_MS + 1000);
       entry.recordingTimer.unref();
       return;
     }
     const audio = recording.finish(frame.submit, now);
+    const confirmationId = entry.recordingPlanId;
     this.clearRecording(entry);
     if (!frame.submit) return;
     if (audio === null) {
       entry.send({ type: "voice_recording_status", state: "invalid" });
       return;
     }
-    void Promise.resolve().then(() => onRecording(audio)).then(
-      () => entry.send({ type: "voice_recording_status", state: "accepted" }),
-      () => {
-        this.opts.log.warn("web:kiosk_recording_failed", {});
-        entry.send({ type: "voice_recording_status", state: "failed" });
-      },
-    );
+    entry.voiceBusy = true;
+    const epoch = entry.voiceEpoch;
+    void Promise.resolve().then(() => onRecording(audio, confirmationId)).then((result) => {
+      entry.voiceBusy = false;
+      if (epoch !== entry.voiceEpoch || !this.canAcceptVoice(entry)) return;
+      if (confirmationId !== null) {
+        const word = result?.kind === "confirmation" ? result.text : "";
+        const run = entry.confirmation.acceptWord(confirmationId, word, Date.now());
+        if (run !== null) this.runConfirmedPlan(entry, run);
+        else entry.send({ type: "voice_recording_status", state: "cancelled" });
+      } else if (result?.kind === "plan") {
+        const { id, summary } = result.plan;
+        if (id.length < 1 || id.length > 64 || summary.length < 1 || summary.length > 240) {
+          this.failVoice(entry);
+          return;
+        }
+        entry.confirmation.offer(result.plan, audio.lang, Date.now());
+        entry.send({ type: "voice_preview", id, summary });
+      } else {
+        entry.send({ type: "voice_recording_status", state: "accepted" });
+      }
+    }, () => {
+      entry.voiceBusy = false;
+      this.failVoice(entry);
+    });
   }
 
   private handleDraftMessage(entry: ClientEntry, m: { session_id?: unknown; text?: unknown }): void {

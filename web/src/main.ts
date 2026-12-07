@@ -6,7 +6,8 @@ import { eyeRgb, swapEyeMarkers } from "./eyes.ts";
 import { focusSession, statusBubbleFor, initialBubbleState, pushBubble, tickBubble, dismissBubble, BUBBLE_HIDE_MS, type BubbleState } from "./bubble.ts";
 import { startTypewriter, tickTypewriter, type TypewriterState } from "./typewriter.ts";
 import { stageView, applyVoiceSentence, type StageInput, type StageView } from "./stage.ts";
-import { parseDemoDisplay, demoStageInput, decideAllowed } from "./demo.ts";
+import { parseDemoDisplay, parseDemoOverlay, demoStageInput, decideAllowed } from "./demo.ts";
+import { inactiveHint } from "./menu.ts";
 import { tileDot, tileName, tileSecondLine, sortTiles } from "./tiles.ts";
 import { sayDone, sayTap, type SayGate } from "./say.ts";
 import { takeBodyText } from "./take-text.ts";
@@ -147,6 +148,8 @@ const $dialog = (id: string): HTMLDialogElement => document.getElementById(id) a
 // T13.1 Schritt 5: Demo-Modus ?demo=<display> — fester Anzeigezustand ohne
 // WebSocket (Fotos/Golden-Bilder/Geräteabnahme); der Client sendet nie decide.
 const demoDisplay = parseDemoDisplay(location.search);
+/** T16.2: optionale Ebene über der Bühne im Demo-Modus (Golden-Bilder ohne Geste). */
+const demoOverlay = parseDemoOverlay(location.search);
 
 /**
  * Nyx-Sprite (T10.8): zeichnet den animierten Frame aus dem Atlas-Canvas in
@@ -583,6 +586,12 @@ function openTakePopup(): void {
   unlockAudio();
   // Stummschaltung oft die Ursache für „keine Stimme“ — Popup macht sie sichtbar
   if (soundMuted) showTakeResult("Ton ist aus — Lautsprecher oben rechts tippen.");
+  revealTake();
+}
+
+/** Popup anzeigen — der DOM-Teil von openTakePopup; der Demo-Modus ruft nur ihn (keine Geste). */
+function revealTake(): void {
+  if (currentApproval === null) return;
   takeOpen = true;
   $("take").hidden = false;
   renderTakeMeta();
@@ -852,6 +861,13 @@ $("take").addEventListener("click", (ev) => {
 
 $("d-close").addEventListener("click", () => $dialog("detail").close());
 
+// T16.2: Footer-Leiste mit der Menü-Taste. Das Blatt öffnet sie ab T16.3 — bis
+// dahin ist die Taste sichtbar inaktiv und ein Tipp sagt das (T6.8-Regel).
+$("menu-btn").addEventListener("click", () => {
+  const hint = inactiveHint("Menü");
+  showBubble("hint", hint.title, hint.body);
+});
+
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch((err) => console.warn("sw: Registrierung fehlgeschlagen", err));
 }
@@ -863,6 +879,8 @@ if (demoDisplay !== null) {
   const demo = demoStageInput(demoDisplay);
   renderStage(demo);
   renderTake(demo.approval);
+  // Golden-Bilder/Abnahme: `overlay=take` zeigt die Freigabe offen, ohne Geste
+  if (demoOverlay === "take") revealTake();
 } else {
   app.start();
 }

@@ -14,6 +14,7 @@ Agenten: Skill `write-tests`. Ein Epic gilt erst als abgeschlossen, wenn
 | Integration | Companion ↔ Fake-Hub (HTTP) ↔ `MemoryLink`/PTY-Sim; Reconnect, Backoff, Hub-Restart | `node --test` | ja |
 | Gegen echten Hub | Companion gegen laufenden AncientVoid-Hub (Dummy-Adapter), echte Approval | `npm run test:hub` | braucht Hub; skippt sichtbar |
 | HIL (Hardware-in-the-Loop) | echtes Board: Handshake, Render-fps, Touch, Soak | `npm run test:hil` | braucht Board; skippt sichtbar |
+| Visual (Web-Kiosk) | Golden-Bilder je Profil (Handy hoch/quer, Tablet): Geometrie gegen W11/W15 und maskierter Pixelvergleich | `npm run check:golden` (Playwright aus dem AncientVoid-Checkout) | ja — SKIP sichtbar ohne Browser |
 | Messlauf | W1–W9 mit Zahlen | `scripts/messlauf-*.mjs` | teils |
 
 ## 2. Regeln
@@ -75,6 +76,7 @@ npm run test:fw      # pio test -e native
 npm run build:fw     # pio run -e esp32 (Kompiliert; kein Flash)
 npm run check:protocol   # Fixtures beidseitig
 npm run check:assets     # Asset-Linter (assets/nyx/, Ausnahmen in lint-exceptions.json)
+npm run check:golden     # Golden-Bilder des Web-Kiosks (--update schreibt sie neu)
 npm run check:commits    # Commit-Notation
 npm run gate         # alles oben
 npm run test:hub     # optional/sichtbarer Skip
@@ -82,6 +84,17 @@ npm run test:hil     # optional/sichtbarer Skip
 npm run assets       # Atlas → firmware/data/nyx.spr (NYX2), Font
 npm run preview:nyx  # Host-Vorschau aller Zustände/Frames → data/preview/ (kein Gate)
 ```
+
+**Golden-Bilder des Web-Kiosks (EPIC-P16 T16.2, W15):** `scripts/web-golden.mjs`
+rendert den Kiosk im Demo-Modus (`?demo=<zustand>&overlay=<ebene>`) in drei
+Profilen, prüft die Geometrie (`scripts/golden/rules.mjs`: Steuerflächen ≥ 44 px,
+0 Überlappungen Footer/Bühne/Band/Freigabe, nichts ragt aus dem Viewport, Nyx
+quadratisch) und vergleicht das Bild mit `docs/golden/web/` — maskiert ist nur der
+animierte Sprite (Vergleich ohne Rauschen, EPIC-P6 Premortem 5) und die laufende
+Restzeit. Playwright und Chromium kommen aus dem AncientVoid-Checkout (keine
+Abhängigkeit von VoidWarden, ADR-0003); fehlen sie, meldet das Gate `SKIP (golden)`
+— nie Pass. Eine Layout-Änderung schreibt die Goldens mit
+`npm run check:golden -- --update` **im selben Commit** neu und begründet das dort.
 
 Pflicht vor jedem Commit-Vorschlag: `test`, `lint`, `typecheck` (bei Firmware-
 Änderungen zusätzlich `test:fw` + `build:fw`). Vor Epic-MRs: `gate` plus die

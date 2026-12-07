@@ -275,6 +275,10 @@ einen Zustandswechsel verzögern.
   AncientVoid ADR-0069) — nie Steer/Prompt und nie Freitext an `decide`
   (ADR-0012). `ui.approveGesture` bleibt Config für ältere Clients; das Board
   liest den Schlüssel nicht.
+- Menü-Taste (EPIC-P16 T16.2): Unter dem Band liegt eine Footer-Leiste mit **einer**
+  Menü-Taste (≥ 44 px). Sie steht im Fluss und verdeckt weder Nyx noch Band noch
+  Freigabe — die Freigabe liegt als Vollfläche über ihr. Golden-Bilder je Profil
+  (Handy hoch/quer, Tablet) in `docs/golden/web/`, geprüft mit `npm run check:golden`.
 - Fragen des Agents (`kind=question`, `AskUserQuestion`): gleicher Screen mit Kopfzeile „FRAGE“, ohne
   Zonen und mit dem Hinweis „Am Rechner beantworten“. Eine Frage ist nie am Gerät entscheidbar, auch
   nicht bei falsch gesetztem `decidable` (Companion, Parser und `ApprovalFlow` prüfen es je einzeln, W9).

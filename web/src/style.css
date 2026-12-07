@@ -168,6 +168,25 @@ main { flex: 1; min-height: 0; min-width: 0; display: grid;
 /* T13.2: #offline-Kasten entfällt — die Aussage steht in Zeile und Satz der
  * Bühne (Anzeigezustand „ws_offline“). */
 
+/* T16.2: Footer-Leiste mit der Menü-Taste (EPIC-P16). Im Fluss unter dem Band —
+ * main gibt den Platz her (flex:1), die Leiste liegt über nichts: weder über
+ * Nyx noch über das Band; die Freigabe (#take, fixed, z-index 20) liegt über
+ * ihr. Taste ≥ 44 px (W11/W15), rechts da, wo der Daumen ist. Sichtbar inaktiv,
+ * solange kein Blatt dahinter ist oder eine Freigabe wartet (T6.8-Regel). */
+#footer { flex: none; display: flex; align-items: center; justify-content: flex-end;
+  padding: .25rem .5rem; border-top: 1px solid var(--line); }
+.fbtn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-width: 44px; min-height: 44px; padding: 0 .85rem; border-radius: 10px;
+  border: 1px solid var(--tile-line); background: #060606; color: var(--fg);
+  font-family: var(--font-pixel); font-size: .8rem; letter-spacing: .06em;
+  text-transform: uppercase; cursor: pointer; touch-action: manipulation;
+  user-select: none; -webkit-user-select: none; }
+.fbtn .bars { width: 16px; height: 2px; background: currentColor;
+  box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor; }
+.fbtn[aria-disabled="true"] { color: var(--faint); border-color: var(--line); }
+/* Flache Viewports (Handy quer): Leiste ohne Polster, die Taste bleibt 44 px */
+@media (max-height: 480px) { #footer { padding: 0 .5rem; } }
+
 /* BUG-0015: Freigabe als Modal-Popup (Badge #attn öffnet) — Vorrang vor Blase */
 #take { position: fixed; inset: 0; z-index: 20; display: flex;
   align-items: center; justify-content: center; padding: 1rem;

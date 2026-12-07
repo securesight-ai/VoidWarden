@@ -234,7 +234,7 @@ stilles `idle`.
 Mehrere offene Freigaben: Nyx zeigt die **älteste** (kürzeste Restzeit); nach
 Entscheidung rückt die nächste nach; Zähler „+N" im Ticker.
 
-**Änderungsvorschlag (T18.1):** Der Web-Kiosk soll den von der PC-PWA
+**Beschlossene Erweiterung (T18.1):** Der Web-Kiosk soll den von der PC-PWA
 bestätigten Aufnahmestart als „hört am PC“ anzeigen. Aufnahmeende, Fehler
 oder 15 s ohne Rückmeldung beenden die Anzeige. Eine wartende Freigabe
 hat Vorrang. Siehe [ADR-0015](adr/0015-nyx-tipp-spracheingabe-am-pc.md) und §11.
@@ -400,10 +400,11 @@ Meldungen enthalten keinen poetischen Anhang und keine Approval-IDs. Der
 ESP32-Link und die Zustands-/Freigabehoheit des Hubs bleiben unverändert.
 
 
-### Vorschlag: Spracheingabe am PC per Nyx-Tipp (EPIC-P18)
+### Spracheingabe am PC per Nyx-Tipp (EPIC-P18)
 
 Ein Tipp auf Nyx soll über den Companion und den Hub die Spracheingabe am PC
 anfordern, der nächste Tipp soll sie stoppen. Der Status der zuletzt aktiven
-Session bleibt über „Menü → Status“ erreichbar. Die Umsetzung setzt die Annahme
-von [ADR-0015](adr/0015-nyx-tipp-spracheingabe-am-pc.md) und AV-D6 voraus. Bei
-mehreren PCs muss die Regel für das Eingabefeld noch bestätigt werden.
+Session bleibt über „Menü → Status“ erreichbar. Bei mehreren PCs gilt das
+fokussierte geeignete Feld der zuletzt aktiven PC-PWA. Fehlt es, verwendet
+die PWA die Zwischenablage dieses PCs. Die Umsetzung nach
+[ADR-0015](adr/0015-nyx-tipp-spracheingabe-am-pc.md) setzt AV-D6 voraus.

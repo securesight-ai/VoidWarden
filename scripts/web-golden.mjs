@@ -20,8 +20,9 @@
  * Temporärverzeichnis — `web/dist` und der SW-Stempel bleiben unberührt.
  *
  *   npm run check:golden              prüfen (läuft im Gate)
- *   npm run check:golden -- --update  Goldens neu schreiben — im selben Commit
- *                                     wie die Layout-Änderung, mit Begründung
+ *   npm run check:golden -- --update  Goldens schreiben, die fehlen oder über
+ *                                     der Grenze abweichen — im selben Commit wie
+ *                                     die Layout-Änderung, mit Begründung
  */
 // Die Messfunktion (measure) läuft in der Seite, nicht in Node — ihre Globals:
 /* global document, getComputedStyle, innerWidth, innerHeight */
@@ -70,6 +71,11 @@ const CASES = [
   { id: "tutorial-tab", query: "demo=idle&overlay=tutorial", after: "tab", noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-close" } },
   { id: "tutorial-tab-wrap", query: "demo=idle&overlay=tutorial", after: ["tab", "tab"], noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "menu-back" } },
   { id: "menu-blocked", query: "demo=approval", after: "tap-menu", noImage: true, expect: { takeOpen: false, menuOpen: false, menuBtnDisabled: true } },
+  // Player-Karte (EPIC-P17 T17.2) gegen Demo-Daten: spielt, veraltet, nichts aktiv
+  { id: "player", query: "demo=idle&overlay=player", expect: { takeOpen: false, menuOpen: true, activeId: "player-title", shown: ["#menu-player"], hidden: ["#menu-entries", "#menu-help"] } },
+  { id: "player-reopen", query: "demo=idle&overlay=player", after: ["escape", "tap-menu", "tap-media"], noImage: true, expect: { takeOpen: false, menuOpen: true, activeId: "player-title", shown: ["#menu-player"] } },
+  { id: "player-stale", query: "demo=idle&overlay=player-stale", expect: { takeOpen: false, menuOpen: true, activeId: "player-title", shown: ["#menu-player"], hidden: ["#menu-entries", "#menu-help"] } },
+  { id: "player-empty", query: "demo=idle&overlay=player-empty", expect: { takeOpen: false, menuOpen: true, activeId: "player-title", shown: ["#menu-player"], hidden: ["#menu-entries", "#menu-help"] } },
   { id: "status", query: "demo=idle&overlay=menu", after: "tap-status", settle: 2600, noImage: true, expect: { takeOpen: false, menuOpen: false, activeId: "menu-btn", bubbleIncludes: "Keine Session im Fokus." } },
 ];
 
@@ -78,6 +84,7 @@ const AFTER = {
   tab: (page) => page.keyboard.press("Tab"),
   // force: die Taste trägt bei wartender Freigabe aria-disabled — ein echter Tipp trifft sie trotzdem
   "tap-menu": (page) => page.locator("#menu-btn").click({ force: true }),
+  "tap-media": (page) => page.locator("#menu-media").click(),
   "tap-status": (page) => page.locator("#menu-status").click(),
   "shift-tab": (page) => page.keyboard.press("Shift+Tab"),
 };
@@ -85,7 +92,7 @@ const AFTER = {
 /** Selektoren, deren Fläche nie pixelgleich ist (Animation), in Geräte-Pixeln. */
 const ANIMATED = ["#nyx-stage-canvas", "#nyx-header"];
 /** Selektoren, deren Sichtbarkeit die Fälle über expect.shown/hidden verlangen. */
-const WATCH = ["#menu-entries", "#menu-help"];
+const WATCH = ["#menu-entries", "#menu-help", "#menu-player"];
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -126,7 +133,9 @@ const measure = ({ animated, watch, mask }) => {
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   };
-  const shown = (el) => el !== null && !el.hidden && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0;
+  // Sichtbar heißt gerendert: display und Layout zählen, nicht das hidden-Attribut
+  // (display:flex einer stärkeren Regel überstimmt es sonst — solche Fälle gab es).
+  const shown = (el) => el !== null && getComputedStyle(el).display !== "none" && el.getClientRects().length > 0;
   const footer = document.querySelector("#footer");
   const fr = footer === null ? null : footer.getBoundingClientRect();
   // Fehlt der Footer, misst rules.mjs das als Verstoß — hier nicht abstürzen.
@@ -200,6 +209,7 @@ try {
   if (UPDATE) mkdirSync(OUT_DIR, { recursive: true });
   let compared = 0;
   let same = 0;
+  let written = 0;
   for (const profile of PROFILES) {
     const context = await browser.newContext({
       viewport: { width: profile.width, height: profile.height },
@@ -224,22 +234,31 @@ try {
       const geo = await page.evaluate(measure, { animated: ANIMATED, watch: WATCH, mask: c.mask ?? [] });
       for (const problem of checkGeometry(geo, c.expect)) fail(`${name}: ${problem}`);
       if (c.noImage === true) continue;
-      const shot = await page.screenshot({ type: "png" });
+      const shot = PNG.sync.read(await page.screenshot({ type: "png" }));
+      const file = join(OUT_DIR, name);
+      const exists = existsSync(file);
+      const diff = exists ? pixelDiff(shot, PNG.sync.read(readFileSync(file)), geo.masks) : null;
+      const deviates = diff === null || diff.ratio > MAX_DIFF_RATIO;
       if (UPDATE) {
-        // Maskierte Flächen schwarz speichern: der animierte Sprite würde sonst
-        // bei jedem Schreiben ein anderes Bild erzeugen.
-        writeFileSync(join(OUT_DIR, name), PNG.sync.write(neutralize(PNG.sync.read(shot), geo.masks)));
+        // Nur schreiben, wenn das Bild fehlt oder wirklich abweicht — Rauschen unter
+        // der Grenze (±1 in Flächen unter dem Backdrop) würde sonst bei jedem Lauf
+        // ein neues Byte-Bild erzeugen. Maskierte Flächen schwarz speichern: der
+        // animierte Sprite ist nie zweimal dasselbe Bild.
+        if (deviates) {
+          writeFileSync(file, PNG.sync.write(neutralize(shot, geo.masks)));
+          written++;
+        } else {
+          same++;
+        }
         continue;
       }
       compared++;
-      const file = join(OUT_DIR, name);
-      if (!existsSync(file)) {
+      if (!exists) {
         fail(`${name}: Golden-Bild fehlt — mit \`npm run check:golden -- --update\` anlegen`);
         continue;
       }
-      const diff = pixelDiff(PNG.sync.read(shot), PNG.sync.read(readFileSync(file)), geo.masks);
-      if (diff.ratio > MAX_DIFF_RATIO) {
-        fail(`${name}: weicht vom Golden ab (${(diff.ratio * 100).toFixed(2)} % der Pixel, Grenze ${(MAX_DIFF_RATIO * 100).toFixed(2)} %)`);
+      if (deviates) {
+        fail(`${name}: weicht vom Golden ab (${((diff?.ratio ?? 1) * 100).toFixed(2)} % der Pixel, Grenze ${(MAX_DIFF_RATIO * 100).toFixed(2)} %)`);
       } else {
         same++;
       }
@@ -249,7 +268,10 @@ try {
   const images = PROFILES.length * CASES.filter((c) => c.noImage !== true).length;
   const checks = PROFILES.length * CASES.length;
   if (UPDATE) {
-    console.log(`check:golden — ${images} Golden-Bilder nach ${OUT_DIR} geschrieben (${checks} Messungen; Änderung im selben Commit begründen).`);
+    console.log(
+      `check:golden — ${written} Golden-Bild(er) nach ${OUT_DIR} geschrieben, ${same} innerhalb der Grenze belassen ` +
+        `(${checks} Messungen; jede Änderung im selben Commit begründen).`,
+    );
   } else {
     for (const f of failures) console.error(`FAIL: ${f}`);
     console.log(

@@ -80,7 +80,7 @@ export function decideAllowed(demo: DisplayState | null): boolean {
  * offen, ohne dass ein Tipp sie öffnet — ein Tipp wäre eine Geste und würde
  * die Stimme freischalten.
  */
-export const DEMO_OVERLAYS = ["take", "menu", "tutorial"] as const;
+export const DEMO_OVERLAYS = ["take", "menu", "tutorial", "player", "player-stale", "player-empty"] as const;
 export type DemoOverlay = (typeof DEMO_OVERLAYS)[number];
 
 /** `&overlay=<ebene>` aus location.search; abwesend oder unbekannt → null (fail loud light). */

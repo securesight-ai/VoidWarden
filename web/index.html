@@ -47,8 +47,8 @@
     </div>
     <p id="menu-note" role="status" hidden></p>
     <div class="sheet-body">
-      <nav id="menu-entries" aria-label="Menü"></nav>
-      <div id="menu-help" data-autofocus-scope hidden>
+      <nav id="menu-entries" aria-label="Menü" data-menu-panel="list"></nav>
+      <div id="menu-help" data-menu-panel="help" hidden>
         <h3 id="menu-help-title" tabindex="-1" data-menu-autofocus>So bedienst du Nyx</h3>
         <dl>
           <dt>Menü → Status</dt><dd>Blase und Stimme zur zuletzt aktiven Session.</dd>
@@ -61,6 +61,28 @@
           <dt>Oben rechts</dt><dd>DE/EN schaltet die Sprache der Stimme, die Taste daneben den Ton.</dd>
         </dl>
         <button type="button" id="menu-back" class="fbtn">Zurück</button>
+      </div>
+      <!-- T17.2: Player-Karte (EPIC-P17) — bis AV-D5 nur Demo-Daten (overlay=player…).
+           Fünf Bedientasten; mit „×“ des Blattes sind es sechs. Kein Audio am Kiosk. -->
+      <div id="menu-player" data-menu-panel="player" hidden>
+        <p id="player-title" class="p-title" tabindex="-1" data-menu-autofocus>—</p>
+        <p id="player-line2" class="p-line2"></p>
+        <div id="player-progress">
+          <div id="player-bar" class="p-bar" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="100"><div id="player-fill"></div></div>
+          <div class="p-times"><span id="player-pos"></span><span id="player-note"></span><span id="player-len"></span></div>
+        </div>
+        <div class="p-controls">
+          <div class="p-group">
+            <button type="button" id="player-prev" class="pbtn" aria-label="Vorheriger Titel"><span class="p-icon" aria-hidden="true">«</span></button>
+            <button type="button" id="player-toggle" class="pbtn" aria-label="Pause"><span class="p-icon" aria-hidden="true">▌▌</span></button>
+            <button type="button" id="player-next" class="pbtn" aria-label="Nächster Titel"><span class="p-icon" aria-hidden="true">»</span></button>
+          </div>
+          <div class="p-group">
+            <button type="button" id="player-vol-down" class="pbtn" aria-label="Leiser"><span class="p-icon" aria-hidden="true">−</span></button>
+            <span id="player-volume" class="p-vol"></span>
+            <button type="button" id="player-vol-up" class="pbtn" aria-label="Lauter"><span class="p-icon" aria-hidden="true">+</span></button>
+          </div>
+        </div>
       </div>
     </div>
   </dialog>

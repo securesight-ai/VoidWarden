@@ -280,8 +280,8 @@ einen Zustandswechsel verzögern.
   Freigabe — die Freigabe liegt als Vollfläche über ihr. Golden-Bilder je Profil
   (Handy hoch/quer, Tablet) in `docs/golden/web/`, geprüft mit `npm run check:golden`.
 - Menü-Blatt (EPIC-P16 T16.3): Die Taste öffnet ein Blatt von unten mit den Einträgen
-  Sprachsteuerung, Medien, Status und Tutorial. Sprachsteuerung und Medien haben noch keine
-  Funktion — sie sind sichtbar inaktiv, und ein Tipp sagt es. **Status** zeigt Blase und
+  Sprachsteuerung, Medien, Status und Tutorial. Sprachsteuerung und Medien sind im Live-Betrieb
+  sichtbar inaktiv und zeigen beim Tipp einen Hinweis. **Status** zeigt Blase und
   Stimme der zuletzt aktiven Session, über dieselbe Funktion wie der Tipp auf Nyx
   (EPIC-P18 T18.5: der Status auf Tapp zieht in den Eintrag, AC-P18-7; der Tipp selbst
   behält bis ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
@@ -289,6 +289,11 @@ einen Zustandswechsel verzögern.
   **Eine wartende Freigabe hat Vorrang vor dem Menü:** Solange eine wartet, öffnet die Taste
   das Blatt nicht, und kommt eine, während es offen ist, übernimmt das Band (das Blatt
   schließt).
+- Player-Karte (EPIC-P17 T17.2): `?demo=idle&overlay=player` zeigt den Titel,
+  Interpret, Quelle, Dauer, Position und Fortschritt einer Beispielwiedergabe.
+  `overlay=player-stale` zeigt „veraltet“ ohne Position, `overlay=player-empty`
+  zeigt „nichts aktiv“. Die fünf Medientasten zeigen im Demo-Modus einen Hinweis.
+  Die sechste Taste schließt das Blatt. Golden-Bilder decken alle drei Profile ab.
 - Fragen des Agents (`kind=question`, `AskUserQuestion`): gleicher Screen mit Kopfzeile „FRAGE“, ohne
   Zonen und mit dem Hinweis „Am Rechner beantworten“. Eine Frage ist nie am Gerät entscheidbar, auch
   nicht bei falsch gesetztem `decidable` (Companion, Parser und `ApprovalFlow` prüfen es je einzeln, W9).

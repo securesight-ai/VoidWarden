@@ -36,8 +36,9 @@ test("T16.3: Einträge und Schließen sind ≥ 44 px; das Blatt sitzt unten übe
 });
 
 test("T16.3: die Liste lässt sich verbergen — display:flex überstimmt hidden ohne eigene Regel", () => {
-  assert.match(css, /#menu #menu-entries\[hidden\]\s*\{\s*display:\s*none;/);
-  assert.match(main, /\$\("menu-entries"\)\.hidden = !open \|\| menuState\.panel !== "list"/);
+  assert.match(css, /#menu \[data-menu-panel\]\[hidden\]\s*\{\s*display:\s*none !important;/);
+  assert.match(main, /querySelectorAll<HTMLElement>\("\[data-menu-panel\]"\)/);
+  assert.match(main, /panel\.hidden = !open \|\| panel\.dataset\.menuPanel !== menuState\.panel/);
 });
 
 test("T16.3: sichtbar inaktive Einträge sind am Ton erkennbar und nicht im Tab-Lauf", () => {
@@ -52,7 +53,8 @@ test("T16.3: Menü-Taste ist der Dialog-Auslöser; Blatt öffnet modal, Esc/×/B
   assert.match(main, /menuDispatch\(\{ type: "request_open" \}\)/);
   assert.match(main, /\.showModal\(\)/);
   // Esc schließt nativ (cancel → close); jeder Schließgrund läuft über das close-Ereignis
-  assert.match(main, /addEventListener\("close", \(\) => menuDispatch\(\{ type: "request_close" \}\)\)/);
+  assert.match(main, /addEventListener\("cancel", \(ev\) => \{\s*ev\.preventDefault\(\);\s*menuDispatch\(\{ type: "request_close" \}\);/);
+  assert.match(main, /if \(!menuDialog\(\)\.open\) menuDispatch\(\{ type: "request_close" \}\)/);
   assert.match(main, /\$\("menu-close"\)\.addEventListener\("click"/);
   // Fokus kehrt zur Menü-Taste zurück — außer die Freigabe hat das Blatt geschlossen: dann zum Badge
   assert.match(main, /\(event\.type === "approval" \? \$\("attn"\) : \$\("menu-btn"\)\)\.focus\(\)/);

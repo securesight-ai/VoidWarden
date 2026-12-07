@@ -239,6 +239,11 @@ stilles `idle`.
 Mehrere offene Freigaben: Nyx zeigt die **älteste** (kürzeste Restzeit); nach
 Entscheidung rückt die nächste nach; Zähler „+N" im Ticker.
 
+**Beschlossene Erweiterung (T18.1):** Der Web-Kiosk soll den von der PC-PWA
+bestätigten Aufnahmestart als „hört am PC“ anzeigen. Aufnahmeende, Fehler
+oder 15 s ohne Rückmeldung beenden die Anzeige. Eine wartende Freigabe
+hat Vorrang. Siehe [ADR-0015](adr/0015-nyx-tipp-spracheingabe-am-pc.md) und §11.
+
 ### 5.2 Idle-Life-System
 
 Blinzeln (alle 4–9 s, `IdleLife` mit injizierbarem Seed, nur in idle, listening, executing,
@@ -289,7 +294,7 @@ einen Zustandswechsel verzögern.
   sichtbar inaktiv und zeigen beim Tipp einen Hinweis. **Status** zeigt Blase und
   Stimme der zuletzt aktiven Session, über dieselbe Funktion wie der Tipp auf Nyx
   (EPIC-P18 T18.5: der Status auf Tapp zieht in den Eintrag, AC-P18-7; der Tipp selbst
-  behält bis ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
+  behält bis zur Umsetzung nach ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
   neben dem Blatt schließen es, der Fokus kehrt zur Taste zurück, Tab bleibt im Blatt.
   **Eine wartende Freigabe hat Vorrang vor dem Menü:** Solange eine wartet, öffnet die Taste
   das Blatt nicht, und kommt eine, während es offen ist, übernimmt das Band (das Blatt
@@ -426,3 +431,13 @@ Speed/Tempo 1, Pitch 0, Timeout 120000 ms; TTS bleibt standardmäßig deaktivier
 Automatische Ansagen verwenden sechs deutsche Vorlagen je Zustand. Dringende
 Meldungen enthalten keinen poetischen Anhang und keine Approval-IDs. Der
 ESP32-Link und die Zustands-/Freigabehoheit des Hubs bleiben unverändert.
+
+
+### Spracheingabe am PC per Nyx-Tipp (EPIC-P18)
+
+Ein Tipp auf Nyx soll über den Companion und den Hub die Spracheingabe am PC
+anfordern, der nächste Tipp soll sie stoppen. Der Status der zuletzt aktiven
+Session bleibt über „Menü → Status“ erreichbar. Bei mehreren PCs gilt das
+fokussierte geeignete Feld der zuletzt aktiven PC-PWA. Fehlt es, verwendet
+die PWA die Zwischenablage dieses PCs. Die Umsetzung nach
+[ADR-0015](adr/0015-nyx-tipp-spracheingabe-am-pc.md) setzt AV-D6 voraus.

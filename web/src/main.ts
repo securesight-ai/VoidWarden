@@ -1311,4 +1311,9 @@ if (demoDisplay !== null) {
   }
 } else {
   app.start();
+  // Mobile Kiosks reconnect immediately after a sleeping tab or network change.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") app.wake();
+  });
+  globalThis.addEventListener("online", () => app.wake());
 }

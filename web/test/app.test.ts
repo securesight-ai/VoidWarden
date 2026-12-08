@@ -8,7 +8,7 @@ import type { WebServerFrame, PendingApproval } from "../src/types.ts";
 class FakeWs {
   static instances: FakeWs[] = [];
   sent: string[] = [];
-  open = false;
+  readyState = WebSocket.CONNECTING;
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
@@ -16,12 +16,16 @@ class FakeWs {
     FakeWs.instances.push(this);
   }
   triggerOpen(): void {
-    this.open = true;
+    this.readyState = WebSocket.OPEN;
     this.onopen?.();
   }
   triggerClose(): void {
-    this.open = false;
+    this.readyState = WebSocket.CLOSED;
     this.onclose?.();
+  }
+  /** Tab-Freeze: Socket stirbt, ohne dass der Browser onclose feuert. */
+  silentDie(): void {
+    this.readyState = WebSocket.CLOSED;
   }
   receive(frame: WebServerFrame): void {
     this.onmessage?.({ data: JSON.stringify(frame) });
@@ -30,7 +34,7 @@ class FakeWs {
     this.sent.push(data);
   }
   close(): void {
-    this.open = false;
+    this.readyState = WebSocket.CLOSED;
   }
 }
 
@@ -211,5 +215,56 @@ test("App: close → offline-Meldung + Reconnect-Planung", () => {
   assert.ok(log.includes("offline:true"), "Verlust sichtbar machen");
   timers.runAll(); // Reconnect-Timer feuert → neue WS-Instanz
   assert.ok(FakeWs.instances.length >= 2, "Reconnect baut neue Verbindung auf");
+  app.stop();
+});
+
+test("App: wake() nach Tab-Freeze verbindet sofort (BUG-0019)", () => {
+  const log: string[] = [];
+  const timers = new FakeTimers();
+  const app = new App(
+    { now: () => 0, connectWs: () => new FakeWs() as unknown as WebSocket, setTimeoutFn: timers.setTimeout.bind(timers), clearTimeoutFn: timers.clearTimeout.bind(timers) },
+    callbacks(log),
+  );
+  app.start();
+  const before = FakeWs.instances.length;
+  app.wake();
+  assert.equal(FakeWs.instances.length, before, "CONNECTING wird nicht doppelt verbunden");
+
+  const ws = FakeWs.instances[FakeWs.instances.length - 1]!;
+  ws.triggerOpen();
+  app.wake();
+  assert.equal(FakeWs.instances.length, before, "OPEN bleibt unberührt");
+
+  ws.silentDie(); // Freeze: kein onclose, kein Timer — der alte Zustand des Users
+  app.wake();
+  assert.equal(FakeWs.instances.length, before + 1, "wake() baut sofort neu auf");
+  assert.ok(!log.includes("offline:true"), "kein close-Event nötig");
+
+  // Spätes onclose des toten Sockets darf keinen Parallel-Connect planen
+  ws.triggerClose();
+  timers.runAll();
+  assert.equal(FakeWs.instances.length, before + 1, "neutralisierter Socket feuert nicht nach");
+  FakeWs.instances[FakeWs.instances.length - 1]!.triggerOpen();
+  assert.ok(log.includes("offline:false"), "neue Verbindung wird online gemeldet");
+  app.stop();
+});
+
+test("App: wake() klemmt laufenden Backoff-Timer zurück (BUG-0019)", () => {
+  const log: string[] = [];
+  const timers = new FakeTimers();
+  const app = new App(
+    { now: () => 0, connectWs: () => new FakeWs() as unknown as WebSocket, setTimeoutFn: timers.setTimeout.bind(timers), clearTimeoutFn: timers.clearTimeout.bind(timers) },
+    callbacks(log),
+  );
+  app.start();
+  const ws = FakeWs.instances[FakeWs.instances.length - 1]!;
+  ws.triggerOpen();
+  ws.triggerClose(); // Reconnect-Timer (1 s Backoff) läuft
+  const before = FakeWs.instances.length;
+
+  app.wake(); // Foreground vor Timer-Ablauf
+  assert.equal(FakeWs.instances.length, before + 1, "sofort verbunden, nicht erst nach Backoff");
+  FakeWs.instances[FakeWs.instances.length - 1]!.triggerOpen();
+  assert.equal(log.filter((e) => e === "offline:true").length, 1, "offline genau einmal");
   app.stop();
 });

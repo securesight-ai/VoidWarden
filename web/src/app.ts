@@ -72,6 +72,14 @@ export class App {
   }
 
   private connect(): void {
+    // BUG-0019: Ein toter Socket darf beim Neuverbinden keine Rückfälle feuern —
+    // sonst plant ein verspätetes onclose einen zweiten Connect parallel.
+    if (this.ws !== null) {
+      this.ws.onopen = null;
+      this.ws.onclose = null;
+      this.ws.onerror = null;
+      this.ws.onmessage = null;
+    }
     const ws = this.deps.connectWs();
     this.ws = ws;
     ws.onopen = () => {
@@ -100,6 +108,21 @@ export class App {
       this.reconnectHandle = null;
       this.connect();
     }, backoff);
+  }
+
+  /** BUG-0019: Foreground/online = sofort verbinden. Mobile Browser frieren
+   * Hintergrund-Tabs ein: WS stirbt, der Backoff-Timer läuft nie wieder — der
+   * Kiosk bleibt offline, bis die Seite neu geladen wird. Der Sichtbarkeits-
+   * Wechsel ist der zuverlässige Aufwach-Trigger (kein Netz-Event nötig). */
+  wake(): void {
+    if (this.ws !== null && this.ws.readyState === WebSocket.OPEN) return;
+    if (this.ws !== null && this.ws.readyState === WebSocket.CONNECTING) return;
+    if (this.reconnectHandle !== null) {
+      this.deps.clearTimeoutFn(this.reconnectHandle);
+      this.reconnectHandle = null;
+    }
+    this.reconnectAttempt = 0;
+    this.connect();
   }
 
   private handleFrame(frame: WebServerFrame): void {

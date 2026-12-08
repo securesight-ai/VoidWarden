@@ -23,6 +23,11 @@
           "pattern": "^https?://",
           "description": "z. B. http://127.0.0.1:7373"
         },
+        "kioskUrl": {
+          "type": "string",
+          "pattern": "^https?://",
+          "description": "Optional broker URL for the dedicated kiosk companion."
+        },
         "tokenFile": {
           "type": "string",
           "minLength": 1,

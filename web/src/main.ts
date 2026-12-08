@@ -1,3 +1,6 @@
+import { LivePlayer } from "./player-live.ts";
+import type { KioskPlayerState } from "../../protocol/src/kiosk-player.ts";
+import type { PlayerControl } from "./player.ts";
 // --- T11.12: Sound-Toggle (neben online-Status) + Double-Tap Vorlesen ----------------
 import { App } from "./app.ts";
 import type { WebServerFrame, WebSessionItem, PendingApproval, NyxState, SessionSummary, WebVoiceFrame } from "./types.ts";
@@ -488,6 +491,8 @@ let hubDownSinceMs: number | null = null;
 let lastSessions: SessionSummary = { total: 0, working: 0, waiting: 0, error: 0 };
 let focusItem: WebSessionItem | null = null;
 let kioskVoiceAvailable = false;
+let kioskPlayerAvailable = false;
+let livePlayerState: KioskPlayerState | null = null;
 let wsOffline = true; // bis zum ersten onOfflineChange(false)
 let decayedNow = false;
 /** T16.3: Zustand des Menü-Blatts (menu.ts ist die Wahrheit, hier nur Verdrahtung). */
@@ -794,7 +799,15 @@ const app = new App(
   {
     onFrame: (frame: WebServerFrame) => {
       if (frame.type === "snapshot" || frame.type === "state_change") {
-        if (frame.type === "snapshot") setKioskVoiceAvailable(frame.ui?.kioskVoice === true);
+        if (frame.type === "snapshot") {
+          setKioskVoiceAvailable(frame.ui?.kioskVoice === true);
+          const available = frame.ui?.kioskPlayer === true;
+          if (available !== kioskPlayerAvailable) {
+            kioskPlayerAvailable = available;
+            renderMenuEntries();
+            syncLivePlayer();
+          }
+        }
         (globalThis as { __nyxSessions?: WebSessionItem[] }).__nyxSessions = frame.sessionList ?? [];
         lastFrameState = frame.state;
         if (frame.hub !== undefined) {
@@ -848,7 +861,12 @@ const app = new App(
     },
     onOfflineChange: (offline) => {
       wsOffline = offline;
-      if (offline) setKioskVoiceAvailable(false);
+      if (offline) {
+        setKioskVoiceAvailable(false);
+        if (kioskPlayerAvailable) livePlayerState = { snapshot: null, controls: [], issue: "unreachable" };
+      }
+      syncLivePlayer();
+      if (kioskPlayerAvailable && menuState.panel === "player") renderLivePlayer();
       renderStage(stageInput());
       $("conn").textContent = offline ? "offline" : "online";
       $("conn").className = offline ? "down" : "up";
@@ -972,7 +990,7 @@ function renderMenuEntries(): void {
     b.type = "button";
     b.className = "entry";
     b.id = e.id;
-    if (menuEntryAction(e.id, demoPlayerState !== null, kioskVoiceAvailable) === null) {
+    if (menuEntryAction(e.id, demoPlayerState !== null || kioskPlayerAvailable, kioskVoiceAvailable) === null) {
       b.setAttribute("aria-disabled", "true"); // sichtbar inaktiv, nicht im Tab-Lauf
       b.tabIndex = -1;
     }
@@ -988,6 +1006,7 @@ function renderMenuEntries(): void {
     note.className = "e-note";
     note.textContent =
       e.id === "menu-media" && demoPlayerState !== null ? "Player-Karte (Demo)"
+        : e.id === "menu-media" && kioskPlayerAvailable ? (livePlayerState?.snapshot?.playing ? "Läuft" : "")
         : e.id === "menu-voice" && kioskVoiceAvailable ? "Sprachbefehl aufnehmen"
         : e.note;
     body.append(label, note);
@@ -1000,7 +1019,7 @@ function renderMenuEntries(): void {
 function menuEntryTap(id: string): void {
   const entry = MENU_ENTRIES.find((e) => e.id === id);
   if (entry === undefined) return;
-  const action = menuEntryAction(id, demoPlayerState !== null, kioskVoiceAvailable);
+  const action = menuEntryAction(id, demoPlayerState !== null || kioskPlayerAvailable, kioskVoiceAvailable);
   if (action === null) {
     const hint = inactiveHint(entry.label);
     showMenuNote(`${hint.title}: ${hint.body}`);
@@ -1016,12 +1035,14 @@ function menuEntryTap(id: string): void {
     renderPlayerPanel(demoPlayerSnapshot(demoPlayerState));
   }
   menuDispatch({ type: "show_panel", panel: action.panel });
+  if (action.panel === "player" && kioskPlayerAvailable) renderLivePlayer();
 }
 
 function menuDispatch(event: MenuEvent): void {
   const before = menuState;
   const res = reduceMenu(menuState, event, { approvalPending: currentApproval !== null });
   menuState = res.state;
+  syncLivePlayer();
   if (res.effect === "opened") {
     showMenuNote(null);
     if (!menuDialog().open) menuDialog().showModal();
@@ -1049,10 +1070,7 @@ function menuDispatch(event: MenuEvent): void {
   }
 }
 
-// --- T17.2: Player-Karte (EPIC-P17) — bis AV-D5 nur Demo-Daten ----------------
-// Die Karte zeigt, was playerView() ihr gibt („veraltet“ statt laufender Position,
-// „nichts aktiv“ ohne Titel). Sie startet nie Wiedergabe und sendet nichts: im
-// Demo-Modus sagt ein Tipp das, live ist die Karte bis T17.4 nicht erreichbar.
+// --- Player-Karte (EPIC-P17) -----------------------------------------------
 function renderPlayerPanel(snapshot: PlayerSnapshot): void {
   const view = playerView(snapshot, Date.now());
   $("player-title").textContent = view.title;
@@ -1075,8 +1093,54 @@ function renderPlayerPanel(snapshot: PlayerSnapshot): void {
   for (const control of PLAYER_CONTROLS) $(PLAYER_CONTROL_IDS[control]).setAttribute("aria-disabled", String(view.empty));
 }
 
-function onPlayerControl(): void {
-  showMenuNote(demoDisplay === null ? "Medien sind noch nicht angebunden." : "Demo — im Demo-Modus wird nichts gesendet.");
+const playerIssue: Record<NonNullable<KioskPlayerState["issue"]>, string> = {
+  unreachable: "Player nicht erreichbar.",
+  unavailable: "Player nicht verfügbar.",
+  no_device: "Kein Audioausgang am Player.",
+  invalid: "Player meldet einen unbekannten Zustand.",
+  command_failed: "Player-Befehl fehlgeschlagen.",
+  busy: "Der Player verarbeitet noch einen Befehl.",
+};
+
+function renderLivePlayer(): void {
+  const snapshot = livePlayerState?.snapshot;
+  if (snapshot == null) {
+    renderPlayerPanel(demoPlayerSnapshot("empty"));
+    $("player-title").textContent = livePlayerState?.issue == null ? "Player wird geladen …" : playerIssue[livePlayerState.issue];
+  } else {
+    renderPlayerPanel(snapshot);
+    const view = playerView(snapshot, Date.now());
+    for (const control of PLAYER_CONTROLS) {
+      $(PLAYER_CONTROL_IDS[control]).setAttribute("aria-disabled", String(
+        view.empty || view.stale || livePlayerState?.controls.includes(control) !== true,
+      ));
+    }
+  }
+  showMenuNote(snapshot != null && livePlayerState?.issue != null ? playerIssue[livePlayerState.issue] : null);
+}
+
+const livePlayer = new LivePlayer((state) => {
+  livePlayerState = state;
+  const note = $("menu-entries").querySelector<HTMLElement>("#menu-media .e-note");
+  if (note !== null) note.textContent = state.snapshot?.playing ? "Läuft" : "";
+  if (menuState.open && menuState.panel === "player") renderLivePlayer();
+});
+
+function syncLivePlayer(): void {
+  livePlayer.update(
+    kioskPlayerAvailable && !wsOffline && document.visibilityState === "visible",
+    menuState.open && menuState.panel === "player",
+  );
+}
+
+function onPlayerControl(control: PlayerControl): void {
+  if (demoDisplay !== null) {
+    showMenuNote("Demo — im Demo-Modus wird nichts gesendet.");
+    return;
+  }
+  if (currentApproval === null && $(PLAYER_CONTROL_IDS[control]).getAttribute("aria-disabled") !== "true") {
+    void livePlayer.control(control);
+  }
 }
 
 function setKioskVoiceAvailable(available: boolean): void {
@@ -1174,11 +1238,12 @@ document.addEventListener("visibilitychange", () => {
     kioskRecording.finish(false);
     confirmKioskPlan(false);
   }
+  syncLivePlayer();
 });
 
 renderMenuEntries();
 for (const control of PLAYER_CONTROLS) {
-  $(PLAYER_CONTROL_IDS[control]).addEventListener("click", () => onPlayerControl());
+  $(PLAYER_CONTROL_IDS[control]).addEventListener("click", () => onPlayerControl(control));
 }
 $("menu-btn").addEventListener("click", () => menuDispatch({ type: "request_open" }));
 $("menu-close").addEventListener("click", () => menuDispatch({ type: "request_close" }));

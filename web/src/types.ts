@@ -60,7 +60,7 @@ export interface WebSnapshotFrame {
   approval: PendingApproval | null;
   hub: "up" | "down";
   /** T13.5/P10-Retro: nur gesetzt, wenn die Config-Schlüssel stehen (additiv). */
-  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean; kioskVoice?: boolean };
+  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean; kioskVoice?: boolean; kioskPlayer?: boolean };
 }
 
 export interface WebStateChangeFrame {

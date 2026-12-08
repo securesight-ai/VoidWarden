@@ -8,20 +8,8 @@
  * die Abbildung aus `GET /api/player` legt T17.1 fest (AV-D5).
  */
 
-export interface PlayerSnapshot {
-  playing: boolean;
-  title: string | null;
-  artist: string | null;
-  source: string | null;
-  /** Position in Sekunden. */
-  positionS: number;
-  /** Länge in Sekunden; null = unbekannt (Stream). */
-  lengthS: number | null;
-  /** Lautstärke 0–100; null = unbekannt. */
-  volume: number | null;
-  /** ISO-8601 UTC des Snapshots — sein Alter entscheidet „veraltet“. */
-  updatedAt: string;
-}
+import type { PlayerSnapshot } from "../../protocol/src/kiosk-player.ts";
+export type { PlayerSnapshot } from "../../protocol/src/kiosk-player.ts";
 
 /** Ab diesem Alter zeigt die Karte „veraltet“ statt einer laufenden Position (AC-P17-3). */
 export const PLAYER_STALE_MS = 10_000;
@@ -89,15 +77,15 @@ export function playerView(snap: PlayerSnapshot, nowMs: number): PlayerView {
   const source = text(snap.source);
   const length = snap.lengthS;
   const hasLength = length !== null && Number.isFinite(length) && length > 0;
-  const hasProgress = !stale && !empty && hasLength && Number.isFinite(snap.positionS);
-  const progressPct = hasProgress && length !== null ? Math.round(clamp(snap.positionS / length, 0, 1) * 1000) / 10 : null;
+  const hasProgress = !stale && !empty && hasLength && snap.positionS !== null && Number.isFinite(snap.positionS);
+  const progressPct = hasProgress && length !== null && snap.positionS !== null ? Math.round(clamp(snap.positionS / length, 0, 1) * 1000) / 10 : null;
   return {
     empty,
     title: empty ? PLAYER_EMPTY_TITLE : title === "" ? PLAYER_UNTITLED : title,
     line2: [artist, source].filter((t) => t !== "").join(" · "),
     playPause: snap.playing ? "pause" : "play",
     progressPct,
-    positionText: stale || empty ? null : fmtPlayerClock(snap.positionS),
+    positionText: stale || empty ? null : clockOf(snap.positionS),
     lengthText: empty ? null : hasLength ? clockOf(length) : null,
     volumeText: snap.volume === null || !Number.isFinite(snap.volume) ? null : `${Math.round(clamp(snap.volume, 0, 100))} %`,
     stale,

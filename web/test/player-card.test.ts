@@ -29,7 +29,7 @@ test("T17.2: Karte ist ein Panel im Blatt — Titel, Zeile 2, Fortschritt, Zeite
 
 test("T17.2: kein Audio und kein Video am Kiosk — der Kiosk ist Fernbedienung (Out-Liste EPIC-P17)", () => {
   assert.doesNotMatch(html, /<audio\b|<video\b/i);
-  const block = main.slice(main.indexOf("// --- T17.2"));
+  const block = main.slice(main.indexOf("// --- Player-Karte"));
   assert.doesNotMatch(block, /new Audio\(|\.play\(\)/);
 });
 
@@ -38,12 +38,11 @@ test("T17.2: Bedientasten ≥ 44 px (W11/W15)", () => {
   assert.match(rule("#menu .pbtn"), /min-height:\s*5\dpx/);
 });
 
-test("T17.2: die Karte sendet nichts — im Demo-Modus sagt ein Tipp das, live ist sie noch nicht erreichbar", () => {
-  assert.match(main, /function onPlayerControl\(/);
+test("T17: Demo-Tasten und wartende Freigaben rufen den Live-Player nicht auf", () => {
   const fn = main.slice(main.indexOf("function onPlayerControl("));
   const body = fn.slice(0, fn.indexOf("\n}\n"));
-  assert.doesNotMatch(body, /app\.(decide|draft)|ws\.send|fetch\(/, "kein Auftrag an Companion oder Hub");
-  assert.match(body, /demoDisplay === null/, "live: Hinweis statt stummer Taste");
+  assert.match(body, /if \(demoDisplay !== null\) \{[\s\S]*?return;/);
+  assert.match(body, /if \(currentApproval === null[\s\S]*livePlayer\.control/);
 });
 
 test("T17.2: die Karte zeigt, was playerView ihr gibt — „veraltet“ ohne Position, „nichts aktiv“ ohne Titel", () => {

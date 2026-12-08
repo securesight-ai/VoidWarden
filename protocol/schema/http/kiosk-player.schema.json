@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["snapshot", "controls", "issue"],
+  "properties": {
+    "snapshot": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["playing", "title", "artist", "source", "positionS", "lengthS", "volume", "updatedAt"],
+      "properties": {
+        "playing": { "type": "boolean" },
+        "title": { "type": ["string", "null"], "maxLength": 100 },
+        "artist": { "type": ["string", "null"], "maxLength": 100 },
+        "source": { "type": ["string", "null"] },
+        "positionS": { "type": ["number", "null"] },
+        "lengthS": { "type": ["number", "null"] },
+        "volume": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "controls": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["play", "pause", "toggle", "next", "previous", "volumeUp", "volumeDown"] }
+    },
+    "issue": { "enum": [null, "unreachable", "unavailable", "no_device", "invalid", "command_failed", "busy"] }
+  }
+}

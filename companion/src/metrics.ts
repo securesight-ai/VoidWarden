@@ -22,6 +22,7 @@ export interface StatusSnapshot {
     hub_polls: number;
     decisions_sent: number;
     decisions_deduped: number;
+    player_cmd_failed: number;
   };
   decision_latency_ms: { p50: number | null; p95: number | null; n: number };
   last_hello_ts: string | null;
@@ -38,6 +39,7 @@ export class Metrics {
   hub_polls = 0;
   decisions_sent = 0;
   decisions_deduped = 0;
+  player_cmd_failed = 0;
 
   link_state: "connected" | "reconnecting" | "stopped" = "stopped";
   hub_state: "up" | "down" = "down";
@@ -88,6 +90,7 @@ export class Metrics {
         hub_polls: this.hub_polls,
         decisions_sent: this.decisions_sent,
         decisions_deduped: this.decisions_deduped,
+        player_cmd_failed: this.player_cmd_failed,
       },
       decision_latency_ms: { p50: this.percentile(50), p95: this.percentile(95), n: this.latency.length },
       last_hello_ts: this.last_hello_ts,

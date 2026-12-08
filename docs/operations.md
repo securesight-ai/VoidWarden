@@ -140,3 +140,16 @@ Durchgespielt (2026-11-04): Port-Rechte, Build, Flashen von Firmware und LittleF
 Stopp des Companions in `companion/test/run.test.ts` (ohne Board). Am 2026-11-05 kam die systemd-Unit dazu (Dienst aktiv, Hub und Port geöffnet). **Nicht** durchgespielt: die udev-Regel
 (braucht root), Reboot-Start (Lingering) und ein Companion-Dauerlauf am Board. AC-P4-6 ist damit nur teilweise belegt; das Runbook muss einmal vollständig am
 Zielrechner abgearbeitet werden.
+
+## Live-Player im Kiosk
+
+Der AncientVoid-Hub braucht die Player-Routen und den dedizierten Akteur
+`companion:<name>` mit `companion.kiosk`. Unter `hub.kioskUrl` steht die
+HTTP-Adresse des eingerichteten Zugangsvermittlers. Er fügt den Bearer-Zugang
+für `GET /api/player` und `POST /api/player/call` hinzu. Der Browser spricht
+den Companion an und erhält keine Hub-Zugangsdaten.
+
+Mit einem laufenden Player zeigt „Menü → Medien“ den aktuellen Stand. Die
+Lautstärkeanzeige projiziert den cliamp-dB-Wert auf 0–100 %. Lauter und leiser
+verwenden den mit AncientVoid vereinbarten relativen Schritt. „Menü“ und
+„Medien“ zu öffnen ändert die Wiedergabe nicht.

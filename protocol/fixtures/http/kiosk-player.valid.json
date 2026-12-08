@@ -1,0 +1,14 @@
+{
+  "snapshot": {
+    "playing": true,
+    "title": "Test",
+    "artist": "Demo",
+    "source": "cliamp",
+    "positionS": 83,
+    "lengthS": 225,
+    "volume": 10,
+    "updatedAt": "2026-12-08T00:00:00.000Z"
+  },
+  "controls": ["toggle"],
+  "issue": null
+}

@@ -34,7 +34,7 @@ function harness(initiallyAllowed = true) {
     setTimer: (fn, delay) => {
       assert.equal(delay, MAX_KIOSK_RECORDING_MS);
       timer = fn;
-      return 1 as unknown as ReturnType<typeof window.setTimeout>;
+      return 1;
     },
     clearTimer: () => { timer = null; },
   });

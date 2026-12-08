@@ -1,3 +1,5 @@
+import { isKioskPlayerCommand } from "../../protocol/src/kiosk-player.ts";
+import type { KioskPlayer } from "./kiosk-player.ts";
 /**
  * Web-Server-Modul (EPIC-P10 T10.3, ADR-0011): opt-in WebSocket-Export des
  * Companion-Zustands für die PWA plus statische Auslieferung von web/dist.
@@ -57,7 +59,7 @@ export interface WebSnapshotFrame {
   approval: PendingApproval | null;
   hub: "up" | "down";
   /** T13.5/P10-Retro: UI-Vorgaben aus der Config — additiv, nur gesetzt, wenn die Schlüssel stehen. */
-  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean; kioskVoice?: boolean };
+  ui?: { approveGesture?: "tap" | "hold"; idleTicker?: boolean; kioskVoice?: boolean; kioskPlayer?: boolean };
 }
 
 export interface WebStateChangeFrame {
@@ -142,6 +144,8 @@ export interface WebServerOptions {
   /** Voice → Hub-Composer (ADR-0069); null = kein Entwurf vom Kiosk. */
   putDraft?: ((sessionId: string, text: string) => Promise<DraftOutcome>) | null;
   staticDir?: string;
+  player?: Pick<KioskPlayer, "read" | "call">;
+  onPlayerCommandFailed?: () => void;
   onKioskRecording?: (
     recording: CompletedKioskRecording,
     confirmationId: string | null,
@@ -587,7 +591,52 @@ export class WebServer {
       });
   }
 
+  private async servePlayer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const player = this.opts.player;
+    const json = (status: number, body: unknown): void => {
+      res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(body));
+    };
+    if (player === undefined) { json(404, { error: "unavailable" }); return; }
+    if (req.method === "GET") { json(200, await player.read()); return; }
+    if (req.method !== "POST") { json(405, { error: "method" }); return; }
+    const host = req.headers.host;
+    if (host === undefined || (req.headers.origin !== `http://${host}` && req.headers.origin !== `https://${host}`) ||
+        req.headers["sec-fetch-site"] === "cross-site") {
+      json(403, { error: "origin" }); return;
+    }
+    const current = this.opts.getWebState();
+    if (current?.frame.approval !== null || current.frame.hub !== "up") {
+      json(409, { error: "unavailable" }); return;
+    }
+    let body = "";
+    try {
+      for await (const chunk of req as AsyncIterable<Buffer>) {
+        body += chunk.toString("utf8");
+        if (body.length > 128) { json(413, { error: "size" }); return; }
+      }
+      const command: unknown = JSON.parse(body);
+      if (!isKioskPlayerCommand(command)) { json(400, { error: "command" }); return; }
+      const state = this.opts.getWebState();
+      if (state?.frame.approval !== null || state.frame.hub !== "up") {
+        json(409, { error: "unavailable" }); return;
+      }
+      const result = await player.call(command);
+      if (result.issue !== null && result.issue !== "busy") {
+        this.opts.onPlayerCommandFailed?.();
+        this.opts.log.warn("web:player_cmd_failed", { issue: result.issue });
+      }
+      json(200, result);
+    } catch {
+      json(400, { error: "invalid" });
+    }
+  }
+
   private handleHttp(req: IncomingMessage, res: ServerResponse): void {
+    if ((req.url ?? "").split("?")[0] === "/player") {
+      void this.servePlayer(req, res);
+      return;
+    }
     // EPIC-P11 T11.5: Audio-Cue-Auslieferung (vor dem Static-Block, kein staticDir nötig).
         // T11.14: /lang — DE/EN umschalten
     const langMatch = /^\/lang$/.exec((req.url ?? "").split("?")[0] ?? "");

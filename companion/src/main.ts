@@ -1,3 +1,4 @@
+import { KioskPlayer } from "./kiosk-player.ts";
 /**
  * Companion-Main (EPIC-P1): Config → Logger/Metrics → Hub-Poll (Backoff) →
  * aggregate → Bridge → Serial (Reconnect) → Status-Socket. Jede Komponente
@@ -184,6 +185,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
     }
   };
   if (config.web.enabled) {
+    const player = config.hub.kioskUrl === undefined ? null : new KioskPlayer(config.hub.kioskUrl);
     // --- Nyx-Stimme (EPIC-P11 T11.5, opt-in über config.voice) -----------
     let voiceEnabled = false;
     let voice: VoiceService | null = null;
@@ -292,7 +294,8 @@ export async function startCompanion(opts: MainOptions): Promise<{
           };
         });
       // T13.5/P10-Retro: ui-Hinweise additiv — nur Felder, die der Nutzer explizit gewählt hat
-      const uiHints: { approveGesture?: "tap" | "hold"; idleTicker?: boolean } = {
+      const uiHints: NonNullable<WebSnapshotFrame["ui"]> = {
+        ...(player === null ? {} : { kioskPlayer: true }),
         ...(config.ui.approveGesture === undefined ? {} : { approveGesture: config.ui.approveGesture }),
         ...(config.web.idleTickerEnabled ? {} : { idleTicker: false }),
       };
@@ -318,6 +321,10 @@ export async function startCompanion(opts: MainOptions): Promise<{
       optInAllInterfaces: config.web.optInAllInterfaces,
       heartbeatMs: config.heartbeat.intervalMs,
       ...(config.web.staticDir === undefined ? {} : { staticDir: config.web.staticDir }),
+      ...(player === null ? {} : {
+        player,
+        onPlayerCommandFailed: () => { metrics.player_cmd_failed += 1; },
+      }),
       setLang: (lang) => { config.voice.lang = lang; log.info("voice:lang", { lang }); },
         sayText: voice === null
           ? undefined

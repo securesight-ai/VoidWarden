@@ -503,3 +503,32 @@ test("Kiosk-WS: Fake-Plan braucht eine einmalige Bestätigung auf derselben Verb
   assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "confirmed" });
   assert.equal(executions, 2);
 });
+
+test("Kiosk-Player-HTTP akzeptiert feste Tasten und blockiert andere Origins und wartende Freigaben", async (t) => {
+  const ref = stateRef();
+  ref.set(baseFrame());
+  const commands: string[] = [];
+  const state = { snapshot: null, controls: [], issue: null } as const;
+  const server = new WebServer({
+    host: "127.0.0.1", port: 0, optInAllInterfaces: false, heartbeatMs: 60_000,
+    getWebState: ref.getWebState, decide: null, log: quietLog,
+    player: {
+      read: async () => ({ ...state, controls: [] }),
+      call: async (command) => { commands.push(command); return { ...state, controls: [] }; },
+    },
+  });
+  await server.start();
+  t.after(() => server.stop());
+  const origin = `http://127.0.0.1:${serverPort(server)}`;
+  const post = (body: string, from = origin) => fetch(origin + "/player", {
+    method: "POST", headers: { origin: from, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await fetch(origin + "/player")).status, 200);
+  assert.deepEqual(commands, []);
+  assert.equal((await post("toggle", "https://other.invalid")).status, 403);
+  assert.equal((await post("paste")).status, 400);
+  assert.equal((await post("toggle")).status, 200);
+  ref.set(baseFrame({ approval: approvalWith({}) }));
+  assert.equal((await post("next")).status, 409);
+  assert.deepEqual(commands, ["toggle"]);
+});

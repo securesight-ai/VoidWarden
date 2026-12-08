@@ -54,6 +54,7 @@
           "enum": ["tap", "hold"],
           "description": "T13.5/ADR-0012 Punkt 6: Freigabe-Geste am Web-Kiosk. Additiv, nur gesetzt, wenn der Config-Schlüssel steht; fehlt er, nimmt der Client hold."
         },
+        "kioskPlayer": { "type": "boolean", "description": "Player over the scoped kiosk companion is configured." },
         "kioskVoice": { "type": "boolean", "description": "Der Companion nimmt Kiosk-Audio auf dieser WS-Verbindung entgegen." },
         "idleTicker": {
           "type": "boolean",

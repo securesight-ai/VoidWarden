@@ -11,6 +11,7 @@ export const ConfigSchema = z.object({
   hub: z.object({
     url: z.string().regex(/^https?:\/\//),
     tokenFile: z.string().min(1),
+    kioskUrl: z.string().regex(/^https?:\/\//).optional(), // Broker adds the scoped companion credential.
     decideTokenFile: z.string().min(1).optional(), // EPIC-P3/AV-D1: display:<name>
   }),
   serial: z.object({

@@ -296,7 +296,7 @@ einen Zustandswechsel verzögern.
   (Handy hoch/quer, Tablet) in `docs/golden/web/`, geprüft mit `npm run check:golden`.
 - Menü-Blatt (EPIC-P16 T16.3): Die Taste öffnet ein Blatt von unten mit den Einträgen
   Sprachsteuerung, Medien, Status und Tutorial. Sprachsteuerung und Medien sind im Live-Betrieb
-  sichtbar inaktiv und zeigen beim Tipp einen Hinweis. **Status** zeigt Blase und
+  ohne die jeweilige Anbindung sichtbar inaktiv und zeigen beim Tipp einen Hinweis. **Status** zeigt Blase und
   Stimme der zuletzt aktiven Session, über dieselbe Funktion wie der Tipp auf Nyx
   (EPIC-P18 T18.5: der Status auf Tapp zieht in den Eintrag, AC-P18-7; der Tipp selbst
   behält bis zur Umsetzung nach ADR-0015 sein Verhalten). Tutorial zeigt eine kurze In-Kiosk-Hilfe. Esc, „×“ oder ein Tipp
@@ -309,6 +309,13 @@ einen Zustandswechsel verzögern.
   `overlay=player-stale` zeigt „veraltet“ ohne Position, `overlay=player-empty`
   zeigt „nichts aktiv“. Die fünf Medientasten zeigen im Demo-Modus einen Hinweis.
   Die sechste Taste schließt das Blatt. Golden-Bilder decken alle drei Profile ab.
+  Mit `hub.kioskUrl` liefert der Companion den echten Player-Stand über den
+  gleichoriginigen Endpunkt `/player`. Der offene sichtbare Kiosk fragt alle
+  zwei Sekunden ab, bei geschlossener Karte alle 15 Sekunden. Die Antwort
+  enthält den gemessenen Stand mit Zeitstempel und die erlaubten Transporttasten.
+  Wiedergabe und Lautstärke ändern sich erst nach bestätigtem Hub-Aufruf.
+  Freigaben haben Vorrang. Beim Ausfall zeigt die Karte den Grund.
+
 - Kiosk-Aufnahme (EPIC-P16 T16.4): Ein Companion mit aktivem Aufnahme-Handler
   schaltet „Sprachsteuerung“ für den gleichoriginigen Kiosk frei. Aufnahme läuft
   nur solange die Taste gehalten wird, höchstens 30 s. Verbergen, Verbindungsabbruch,

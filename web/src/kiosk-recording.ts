@@ -16,14 +16,14 @@ interface RecordingDeps {
   createRecorder: (stream: MediaStream) => MediaRecorder;
   send: (frame: KioskVoiceStart | KioskVoiceEnd | Blob) => boolean;
   status: (status: RecordingStatus) => void;
-  setTimer: (fn: () => void, ms: number) => ReturnType<typeof window.setTimeout>;
-  clearTimer: (timer: ReturnType<typeof window.setTimeout>) => void;
+  setTimer: (fn: () => void, ms: number) => number;
+  clearTimer: (timer: number) => void;
 }
 
 interface Capture {
   stream?: MediaStream;
   recorder?: MediaRecorder;
-  timer?: ReturnType<typeof window.setTimeout>;
+  timer?: number;
   submit: boolean;
   sentBytes: number;
 }

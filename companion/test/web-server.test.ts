@@ -1,3 +1,4 @@
+import { KioskVoiceClient } from "../src/kiosk-voice-client.ts";
 // Web-Server (EPIC-P10 T10.3): WS-Handshake, snapshot/state_change-Stream,
 // Decide-Proxy-Ergebnisse, 0.0.0.0-Guard. Echte Sockets auf 127.0.0.1 mit
 // Random-Port — kein Mock-WS, RFC 6455 by hand (companion hat keine ws-Dep).
@@ -452,6 +453,36 @@ test("Kiosk-WS: Start, binäres Audio und Ende gehen zum Fake-Handler, Freigaben
   assert.ok(blocked.type === "snapshot" && blocked.ui?.kioskVoice !== true);
   other.send(start);
   assert.deepEqual(await other.next(), { type: "voice_recording_status", state: "unavailable" });
+});
+
+test("Kiosk-WS: Audio wird mit der gewählten Sprache transkribiert und eine Leseantwort angezeigt", { timeout: 5000 }, async (t) => {
+  const ref = stateRef();
+  ref.set(baseFrame());
+  const calls: Request[] = [];
+  const voice = new KioskVoiceClient("http://broker.invalid", async (input, init) => {
+    const req = new Request(input, init);
+    calls.push(req);
+    return calls.length === 1
+      ? Response.json({ text: "what approvals are pending?" })
+      : Response.json({ kind: "read", summary: "0 pending approvals." });
+  });
+  const server = new WebServer({
+    host: "127.0.0.1", port: 0, optInAllInterfaces: false, heartbeatMs: 60_000,
+    getWebState: ref.getWebState, decide: null, log: quietLog, onKioskRecording: voice.record.bind(voice),
+  });
+  await server.start();
+  t.after(() => server.stop());
+  const client = await wsConnect(serverPort(server));
+  t.after(() => client.destroy());
+  await client.next();
+  client.send({ type: "voice_start", lang: "en", mime: "audio/webm" });
+  client.send(Buffer.from([0x00, 0xff, 0x11]));
+  client.send({ type: "voice_end", submit: true });
+  assert.deepEqual(await client.next(), { type: "voice_recording_status", state: "accepted", summary: "0 pending approvals.", lang: "en" });
+  assert.deepEqual(calls.map((req) => new URL(req.url).pathname), ["/api/stt", "/api/commands/plan"]);
+  assert.equal(calls[0]?.headers.get("x-av-kiosk-language"), "en");
+  assert.deepEqual(new Uint8Array(await calls[0]?.arrayBuffer() ?? new ArrayBuffer(0)), Uint8Array.of(0x00, 0xff, 0x11));
+  assert.deepEqual(await calls[1]?.json(), { text: "what approvals are pending?", context: { client: "kiosk", lang: "en" } });
 });
 
 test("Kiosk-WS: Fake-Plan braucht eine einmalige Bestätigung auf derselben Verbindung", { timeout: 5000 }, async (t) => {

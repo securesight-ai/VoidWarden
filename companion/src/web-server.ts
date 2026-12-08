@@ -149,7 +149,7 @@ export interface WebServerOptions {
   onKioskRecording?: (
     recording: CompletedKioskRecording,
     confirmationId: string | null,
-  ) => Promise<void | { kind: "plan"; plan: KioskPlanOffer } | { kind: "confirmation"; text: string }>;
+  ) => Promise<void | { kind: "plan"; plan: KioskPlanOffer } | { kind: "confirmation"; text: string } | { kind: "read"; summary: string }>;
   /** EPIC-P11 T11.5: WAV-Cue-Auslieferung für /voice/:id; undefined/null = Endpoint 404. */
   /** T11.12: /say — beliebigen Text via TTS-Kette sprechen; undefined = Endpoint deaktiviert. */
   sayText?: ((text: string, lang?: "de" | "en") => Promise<Uint8Array>) | undefined;
@@ -548,6 +548,8 @@ export class WebServer {
         }
         entry.confirmation.offer(result.plan, audio.lang, Date.now());
         entry.send({ type: "voice_preview", id, summary });
+      } else if (result?.kind === "read") {
+        entry.send({ type: "voice_recording_status", state: "accepted", summary: result.summary, lang: audio.lang });
       } else {
         entry.send({ type: "voice_recording_status", state: "accepted" });
       }

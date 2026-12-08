@@ -20,6 +20,32 @@
         "confirmed",
         "cancelled"
       ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "lang": {
+      "enum": [
+        "de",
+        "en"
+      ]
     }
+  },
+  "dependencies": {
+    "summary": {
+      "required": [
+        "lang"
+      ],
+      "properties": {
+        "state": {
+          "const": "accepted"
+        }
+      }
+    },
+    "lang": [
+      "summary"
+    ]
   }
 }

@@ -153,3 +153,10 @@ Mit einem laufenden Player zeigt „Menü → Medien“ den aktuellen Stand. Die
 Lautstärkeanzeige projiziert den cliamp-dB-Wert auf 0–100 %. Lauter und leiser
 verwenden den mit AncientVoid vereinbarten relativen Schritt. „Menü“ und
 „Medien“ zu öffnen ändert die Wiedergabe nicht.
+
+Lesende Sprachbefehle verwenden denselben Zugang. Dafür muss die Vermittlerregel
+auch `POST /api/stt` und `POST /api/commands/plan` erlauben. Die STT ist lokal im
+AncientVoid-Hub konfiguriert. Unter „Menü → Sprache“ die Aufnahmetaste beim Sprechen
+halten. Die gewählte Sprache (DE oder EN) wird für die Aufnahme und die Antwort
+übernommen. Beispiele sind „Welche Sessions laufen?“ oder „What approvals are
+pending?“.

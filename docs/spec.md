@@ -322,6 +322,11 @@ einen Zustandswechsel verzögern.
   Schließen und eine wartende Freigabe brechen ab. Binäres Audio bleibt auf dem
   WebSocket zwischen `voice_start` und `voice_end`. Der Handler erhält nur
   vollständige, begrenzte Aufnahmen. Das Board bekommt keine Audiodaten.
+- Lesende Kiosk-Befehle (EPIC-P16): Mit `hub.kioskUrl` sendet der Companion
+  fertige Aufnahmen mit der gewählten DE- oder EN-Sprache an die lokale
+  AncientVoid-STT. Die Plan-API liefert eine Kurzantwort zu laufenden Sessions
+  oder offenen Freigaben. Der Kiosk zeigt sie an und liest sie bei aktivem Ton
+  über die Nyx-Stimme vor.
 - Vorschau für Sprachbefehle (EPIC-P16 T16.6): Ein Plan wird vor jeder
   Schreibaktion im Menü angezeigt. Die Bestätigung gilt einmalig für diesen
   Plan und diese Verbindung, höchstens zehn Sekunden. Möglich sind „Ausführen“
@@ -420,10 +425,9 @@ erste Epic setzt sie per Messlauf durch oder korrigiert sie per ADR.
 
 ## 11. Geplante Erweiterung aus dem Blueprint (Soll, noch nicht umgesetzt)
 
-**Beschlossen in ADR-0014 (EPIC-P16):** Der Web-Kiosk nimmt per Push-to-Talk
-höchstens 30 s auf. Der Companion leitet die Aufnahme an die lokale
-Spracherkennung des Hubs weiter. Der Hub plant feste Befehle in DE/EN für eine
-begrenzte Allowlist. Schreibpläne brauchen Vorschau und eine plangebundene
+**Beschlossen in ADR-0014 (EPIC-P16):** Der Kiosk soll weitere feste Befehle in
+DE/EN für eine begrenzte Allowlist unterstützen. Schreibpläne brauchen
+Vorschau und eine plangebundene
 Bestätigung innerhalb von 10 s. Chat, freies Prompt-Diktat, Freigaben per Stimme,
 Cloud-Sprachdienste und LLM-Pflicht bleiben ausgeschlossen. Die Hub-Aufrufe setzen AV-D4
 voraus.

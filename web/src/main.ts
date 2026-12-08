@@ -103,7 +103,7 @@ function currentSessions(): WebSessionItem[] {
 const sayGate: SayGate = { inFlight: false };
 
 /** Gemeinsamer /say-Pfad (Kopf-Vorlesen + Körper-Status, BUG-0018). */
-async function speakText(speech: string, bubbleBody: string): Promise<void> {
+async function speakText(speech: string, bubbleBody: string, lang = nyxLang): Promise<void> {
   // BUG-0011: Qwen-Synthese dauert ~10 s — weitere Taps währenddessen nicht stapeln.
   if (!sayTap(sayGate)) return;
   try {
@@ -112,7 +112,7 @@ async function speakText(speech: string, bubbleBody: string): Promise<void> {
     const res = await fetch("/say", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: speech, lang: nyxLang }),
+      body: JSON.stringify({ text: speech, lang }),
     });
     if (!res.ok) throw new Error(`say ${res.status}`);
     const blob = await res.blob();
@@ -846,6 +846,11 @@ const app = new App(
           confirmed: "Plan bestätigt.",
           cancelled: "Plan abgebrochen oder abgelaufen.",
         }[frame.state];
+        if (typeof frame.summary === "string" && currentApproval === null && menuState.panel === "voice" &&
+            menuState.open && document.visibilityState === "visible") {
+          $("kiosk-recording-note").textContent = frame.summary;
+          if (!soundMuted) void speakText(frame.summary, frame.summary, frame.lang);
+        }
       } else if (frame.type === "voice") {
         // T13.2: Voice-Satz auf die Bühne — nur ohne Fehler und bei gleichem
         // Zustand (applyVoiceSentence), gilt bis der Anzeigezustand wechselt

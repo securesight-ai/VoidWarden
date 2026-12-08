@@ -19,6 +19,8 @@ export interface KioskVoiceEnd {
 
 export interface KioskVoiceStatus {
   type: "voice_recording_status";
+  summary?: string;
+  lang?: KioskSpeechLanguage;
   state: "accepted" | "unavailable" | "invalid" | "failed" | "confirmed" | "cancelled";
 }
 

@@ -33,11 +33,12 @@ AncientVoid-Hub ──HTTP──▶ Companion (Node) ──WS──▶ Web-Kiosk
   `reasonRequired`.
 - **A voice** — optional local text-to-speech (Kokoro) with ghostly
   post-processing reads state changes and approvals. Fully off by default.
-- **A kiosk menu** — one button in the footer opens a bottom sheet: the
-  status of the last active session and a short in-kiosk tutorial today; voice
-  control and media follow step by step. A pending approval always wins over
-  the menu. Preview the media card with `?demo=idle&overlay=player` on the
-  kiosk URL. The preview uses sample data.
+- **A kiosk menu** — the footer menu shows session status and a tutorial.
+  With the scoped AncientVoid connection configured, it also controls playback
+  and answers spoken questions about sessions and pending approvals in German
+  or English. A pending approval takes precedence over the menu. See the
+  [kiosk setup](docs/operations.md#live-player-im-kiosk) for the required hub
+  routes.
 - **Fail loud** — hub down, link down or unknown frames show up visibly;
   nothing fails silently.
 - **No cloud** — hub, companion and displays all live on your machine or

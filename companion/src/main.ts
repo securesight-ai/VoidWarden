@@ -1,3 +1,4 @@
+import { KioskVoiceClient } from "./kiosk-voice-client.ts";
 import { KioskPlayer } from "./kiosk-player.ts";
 /**
  * Companion-Main (EPIC-P1): Config → Logger/Metrics → Hub-Poll (Backoff) →
@@ -186,6 +187,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
   };
   if (config.web.enabled) {
     const player = config.hub.kioskUrl === undefined ? null : new KioskPlayer(config.hub.kioskUrl);
+    const kioskVoice = config.hub.kioskUrl === undefined ? null : new KioskVoiceClient(config.hub.kioskUrl);
     // --- Nyx-Stimme (EPIC-P11 T11.5, opt-in über config.voice) -----------
     let voiceEnabled = false;
     let voice: VoiceService | null = null;
@@ -325,6 +327,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
         player,
         onPlayerCommandFailed: () => { metrics.player_cmd_failed += 1; },
       }),
+      ...(kioskVoice === null ? {} : { onKioskRecording: kioskVoice.record.bind(kioskVoice) }),
       setLang: (lang) => { config.voice.lang = lang; log.info("voice:lang", { lang }); },
         sayText: voice === null
           ? undefined

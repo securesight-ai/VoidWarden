@@ -378,6 +378,19 @@ export async function startCompanion(opts: MainOptions): Promise<{
               const opts = { url: config.voice.url, speed: config.voice.speed, pitchSemitones: config.voice.pitchSemitones, tempo: config.voice.tempo, timeoutMs: config.voice.timeoutMs };
               return ghostProcess(wav, opts, { spawnFn: spawn });
             },
+        summary: async (sessionId) => {
+          const session = lastHub?.sessions.find((s) => s.id === sessionId && s.archived !== true);
+          if (session === undefined) return null;
+          const lastSeq = session.lastSeq ?? -1;
+          const cached = summaries.get(sessionId);
+          if (cached !== undefined && cached.lastSeq === lastSeq) return cached.result;
+          const event = await hub.lastAssistantEvent(sessionId, Math.max(0, lastSeq));
+          if (event === null) return null;
+          const text = shortVersion(event.text);
+          const result = { text, lang: speechLanguage(text, config.voice.lang) };
+          if (lastSeq >= 0) summaries.set(sessionId, { lastSeq, result });
+          return result;
+        },
         getVoiceCue:
         voice === null
           ? null
@@ -396,6 +409,8 @@ export async function startCompanion(opts: MainOptions): Promise<{
     // T11.5: Sprach-Trigger — State-Wechsel des Aggregats + neue Approval.
     speakHookRef.current = maybeSpeak;
   }
+  /** Kurzfassungen je Session, solange sich ihr letztes Event nicht ändert (EPIC-P19). */
+  const summaries = new Map<string, { lastSeq: number; result: { text: string; lang: SpeechLanguage } }>();
   let hubConsecutiveErrors = 0;
   // Hub-Notification-IDs sind DB-Autoinkrement (global monoton, T1.1 belegt).
   // Nach Companion-Restart startet die ID bei 0: die letzten ≤10 Einträge kommen

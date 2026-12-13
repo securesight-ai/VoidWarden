@@ -8,11 +8,12 @@
  * werfen, niemals still — der Aufrufer (main.ts) loggt + zählt.
  */
 import type { spawn } from "node:child_process";
+import type { SpeechLanguage } from "./speech-language.ts";
 
 export interface TtsDeps {
-  /** POST JSON an den Kokoro-Server, gibt den Body als Uint8Array (WAV). */
-  fetchWav(text: string, speed: number): Promise<Uint8Array>;
-  /** FFmpeg-Pipe: rohes Kokoro-WAV → Geister-WAV (Pitch/Reverb/Speed). */
+  /** POST JSON an den TTS-Dienst, gibt den Body als Uint8Array (WAV). `lang`: erkannte Sprache dieses Textes. */
+  fetchWav(text: string, speed: number, lang: SpeechLanguage): Promise<Uint8Array>;
+  /** FFmpeg-Pipe: rohes WAV → Geister-WAV (Pitch/Reverb/Speed). */
   ghost(wav: Uint8Array): Promise<Uint8Array>;
 }
 
@@ -48,14 +49,14 @@ export type TtsProfile = "server-default" | "nyx-reference";
 
 export async function fetchKokoroWav(
   url: string, text: string, speed: number, timeoutMs: number, fetchFn: typeof fetch,
-  lang?: "de" | "en", profile: TtsProfile = "server-default",
+  lang: SpeechLanguage = "de", profile: TtsProfile = "server-default",
 ): Promise<Uint8Array> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const request = profile === "nyx-reference"
-      ? { text, speed, voice: "nyx", language: lang ?? "de" }
-      : { text, speed, ...(lang === undefined ? {} : { language: lang === "en" ? "English" : "German" }) };
+      ? { text, speed, voice: "nyx", language: lang }
+      : { text, speed, language: lang === "en" ? "English" : "German" };
     const res = await fetchFn(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -137,10 +138,12 @@ export class VoiceService {
    * Synthese anstoßen (1-concurrent-Kette). Das zurückgegebene Promise
    * rejected bei Fehler (Aufrufer macht Fail loud); die interne Kette
    * schluckt den Fehler, damit nachfolgende speak() nicht vergiftet werden.
+   * `lang` ist die Sprache dieses Textes (Vorlagen sind deutsch, Freitext
+   * wird erkannt) — ein Cue, eine Sprache, nie gemischt (Messlauf 2026-12-13).
    */
-  speak(id: string, state: string, phrase: string): Promise<VoiceCue> {
+  speak(id: string, state: string, phrase: string, lang: SpeechLanguage = "de"): Promise<VoiceCue> {
     const job = this.chain.then(async () => {
-      const raw = await this.deps.fetchWav(phrase, this.opts.speed);
+      const raw = await this.deps.fetchWav(phrase, this.opts.speed, lang);
       const wav = await this.deps.ghost(raw);
       const cue: VoiceCue = { id, state, phrase, wav, createdAtMs: Date.now() };
       this.cache.set(id, cue);

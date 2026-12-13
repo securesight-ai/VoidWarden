@@ -27,12 +27,12 @@ import { WebServer, webDecidable, type WebSessionItem, type WebSnapshotFrame } f
 import { aliasFor } from "./focus.ts";
 import { tileTitle, tileActivity, needsFor } from "./tile-text.ts";
 import { sanitizeText } from "./sanitize.ts";
-import { buildPhrase, changedSessionVoice, voiceDaySeed, type NyxVoiceState, type SessionVoice } from "./voice.ts";
-import { isCueCurrent, type CueRef } from "./voice_gate.ts";
+import { buildPhrase, changedSessionVoice, completionPhrase, isCompletion, voiceDaySeed, type NyxVoiceState, type SessionVoice } from "./voice.ts";
+import { isCompletionCueCurrent, isCueCurrent, type CueRef } from "./voice_gate.ts";
 import { VoiceService, fetchKokoroWav, ghostProcess, DEFAULT_TTS_OPTIONS } from "./tts.ts";
 import { spawn } from "node:child_process";
-import { speechLanguage } from "./speech-language.ts";
-import { toProse } from "./speech-text.ts";
+import { speechLanguage, type SpeechLanguage } from "./speech-language.ts";
+import { shortVersion, toProse } from "./speech-text.ts";
 
 export interface MainOptions {
   configPath: string;
@@ -202,7 +202,7 @@ export async function startCompanion(opts: MainOptions): Promise<{
           timeoutMs: config.voice.timeoutMs,
         },
         {
-          fetchWav: (text, speed) => fetchKokoroWav(config.voice.url, text, speed, config.voice.timeoutMs, fetch, "de", config.voice.profile),
+          fetchWav: (text, speed, lang) => fetchKokoroWav(config.voice.url, text, speed, config.voice.timeoutMs, fetch, lang, config.voice.profile),
           ghost: (wav) => {
             const o = voice?.options ?? DEFAULT_TTS_OPTIONS;
             if (o.pitchSemitones === 0 && o.tempo === 1) return Promise.resolve(wav); // Qwen3 pur (T11.14)
@@ -213,6 +213,50 @@ export async function startCompanion(opts: MainOptions): Promise<{
       voiceEnabled = true;
     }
     let voiceCounter = 0;
+    /** Jüngste Assistant-Nachricht je Session, die bereits als Abschluss angesagt wurde. */
+    const announcedAssistantSeq = new Map<string, number>();
+    const sessionStill = (session: SessionVoice, status: string): boolean =>
+      lastHub?.sessions.some((current) => current.id === session.id && current.status === status && current.archived !== true) ?? false;
+    /** Eine Synthese, dann der Broadcast — nur, wenn der Anlass noch aktuell ist (BUG-0012). */
+    const speakCue = (id: string, state: string, phrase: string, lang: SpeechLanguage, current: () => boolean): void => {
+      void voice
+        ?.speak(id, state, phrase, lang)
+        .then(() => {
+          if (!current()) {
+            log.info("voice:skipped_stale", { id, state });
+            return;
+          }
+          webServer?.broadcastVoice({ id, state, phrase, error: false });
+          log.info("voice:cue", { id, state });
+        })
+        .catch((err: unknown) => {
+          // Fail loud (Premortem, Epic §4): Fehler broadcasten + loggen, nie still
+          webServer?.broadcastVoice({ id, state, phrase, error: true });
+          log.error("voice:tts_error", { error: String(err).slice(0, 160) });
+        });
+    };
+    /**
+     * Abschluss (EPIC-P19): Kurzfassung der letzten Agent-Nachricht statt Nur-Status.
+     * Extraktiv und gekürzt, nie umformuliert; die Nachricht ist Anzeige-Daten.
+     */
+    const completionAnnouncement = async (session: SessionVoice): Promise<{ phrase: string; lang: SpeechLanguage }> => {
+      const lastSeq = lastHub?.sessions.find((current) => current.id === session.id)?.lastSeq ?? 0;
+      let short = "";
+      let lang = config.voice.lang;
+      try {
+        const event = await hub.lastAssistantEvent(session.id, lastSeq);
+        // Eine Nachricht wird nur einmal angesagt: ein Lauf ohne neuen Text bleibt reiner Abschluss.
+        if (event !== null && event.seq > (announcedAssistantSeq.get(session.id) ?? -1)) {
+          announcedAssistantSeq.set(session.id, event.seq);
+          short = shortVersion(event.text);
+          if (short !== "") lang = speechLanguage(short, config.voice.lang);
+        }
+      } catch (err) {
+        // Fail loud: ohne Nachrichtentext nur der Abschluss; der Grund steht im Log.
+        log.warn("voice:completion_message_error", { error: String(err).slice(0, 120) });
+      }
+      return { phrase: completionPhrase(session.name, short, lang), lang };
+    };
     const maybeSpeak = (state: NyxVoiceState, event: "state_change" | "attention", session?: SessionVoice): void => {
       if (!voiceEnabled || voice === null) return;
       if (event === "state_change" && !config.voice.onEvents.includes("state_change")) return;
@@ -231,28 +275,21 @@ export async function startCompanion(opts: MainOptions): Promise<{
       const cueRef: CueRef = event === "attention"
         ? { event, state, ...(latestAggregate?.approval ? { approvalId: latestAggregate.approval.action_id } : {}) }
         : { event, state };
-      void voice
-        .speak(id, state, phrase)
-        .then(() => {
-          if (session !== undefined && !lastHub?.sessions.some(
-            (current) => current.id === session.id && current.status === session.status && current.archived !== true,
-          )) return;
-          const now = {
-            state: latestAggregate?.state ?? "",
-            approvalId: latestAggregate?.approval?.action_id ?? null,
-          };
-          if (!isCueCurrent(cueRef, now)) {
-            log.info("voice:skipped_stale", { id, state });
-            return;
-          }
-          webServer?.broadcastVoice({ id, state, phrase, error: false });
-          log.info("voice:cue", { id, state });
-        })
-        .catch((err: unknown) => {
-          // Fail loud (Premortem, Epic §4): Fehler broadcasten + loggen, nie still
-          webServer?.broadcastVoice({ id, state, phrase, error: true });
-          log.error("voice:tts_error", { error: String(err).slice(0, 160) });
-        });
+      if (session !== undefined && event === "state_change" && isCompletion(session)) {
+        void completionAnnouncement(session)
+          .then((cue) => speakCue(id, state, cue.phrase, cue.lang, () =>
+            isCompletionCueCurrent(session.id, { sessions: lastHub?.sessions ?? [], approvalPending: latestAggregate?.approval != null })))
+          .catch((err: unknown) => log.error("voice:completion_error", { error: String(err).slice(0, 160) }));
+        return;
+      }
+      speakCue(id, state, phrase, "de", () => {
+        if (session !== undefined && !sessionStill(session, session.status)) return false;
+        const now = {
+          state: latestAggregate?.state ?? "",
+          approvalId: latestAggregate?.approval?.action_id ?? null,
+        };
+        return isCueCurrent(cueRef, now);
+      });
     };
     const webDecideTokenFile = config.web.decideTokenFile;
     const webDecide = decideClient

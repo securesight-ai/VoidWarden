@@ -147,6 +147,32 @@ test("lastAssistantMessage: jüngstes assistant-Event, fragt nur das Ende ab", a
   assert.match(urls[0] as string, /\/api\/sessions\/sid\/events\?afterSeq=40&limit=60$/);
 });
 
+// EPIC-P19: Kurzfassung braucht den Volltext der Nachricht, nicht nur die 200-Zeichen-Zusammenfassung.
+test("lastAssistantEvent: Volltext aus payload.text, sonst die Zusammenfassung; abgespeicherter Text zählt nicht", async () => {
+  const full = (async () =>
+    new Response(
+      JSON.stringify([
+        { seq: 98, type: "assistant", summary: "alt", payload: { text: "Alter Text" } },
+        { seq: 99, type: "assistant", summary: "Der Bug ist behoben. Ursache war …", payload: { text: "Der Bug ist behoben. Ursache war `a.ts`." } },
+        { seq: 100, type: "tool_use", summary: "Bash" },
+      ]),
+    )) as unknown as typeof fetch;
+  assert.deepEqual(await new HubClient({ baseUrl: "http://h", token: "t", fetchImpl: full }).lastAssistantEvent("sid", 100), {
+    seq: 99,
+    summary: "Der Bug ist behoben. Ursache war …",
+    text: "Der Bug ist behoben. Ursache war `a.ts`.",
+  });
+  const offloaded = (async () =>
+    new Response(JSON.stringify([{ seq: 1, type: "assistant", summary: "nur Kopf", payload: { truncated: true, preview: '{"text":"A' } }]))) as unknown as typeof fetch;
+  assert.deepEqual(await new HubClient({ baseUrl: "http://h", token: "t", fetchImpl: offloaded }).lastAssistantEvent("s", 5), {
+    seq: 1,
+    summary: "nur Kopf",
+    text: "nur Kopf",
+  });
+  const empty = (async () => new Response("[]")) as unknown as typeof fetch;
+  assert.equal(await new HubClient({ baseUrl: "http://h", token: "t", fetchImpl: empty }).lastAssistantEvent("s", 5), null);
+});
+
 test("lastAssistantMessage: ohne assistant-Event null; Formatfehler wirft HubError", async () => {
   const ok = (async () => new Response("[]")) as unknown as typeof fetch;
   assert.equal(await new HubClient({ baseUrl: "http://h", token: "t", fetchImpl: ok }).lastAssistantMessage("s", 5), null);

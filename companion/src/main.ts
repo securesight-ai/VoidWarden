@@ -32,6 +32,7 @@ import { isCueCurrent, type CueRef } from "./voice_gate.ts";
 import { VoiceService, fetchKokoroWav, ghostProcess, DEFAULT_TTS_OPTIONS } from "./tts.ts";
 import { spawn } from "node:child_process";
 import { speechLanguage } from "./speech-language.ts";
+import { toProse } from "./speech-text.ts";
 
 export interface MainOptions {
   configPath: string;
@@ -332,8 +333,10 @@ export async function startCompanion(opts: MainOptions): Promise<{
         sayText: voice === null
           ? undefined
           : async (text, lang) => {
-              const useLang = speechLanguage(text, lang ?? config.voice.lang);
-              const wav = await fetchKokoroWav(config.voice.url, text, config.voice.speed, config.voice.timeoutMs, fetch, useLang, config.voice.profile);
+              // Vor der Synthese bleibt nur Prosa übrig; die Sprache der Prosa gewinnt (BUG-0022).
+              const spoken = toProse(text);
+              const useLang = speechLanguage(spoken, lang ?? config.voice.lang);
+              const wav = await fetchKokoroWav(config.voice.url, spoken, config.voice.speed, config.voice.timeoutMs, fetch, useLang, config.voice.profile);
               if (config.voice.pitchSemitones === 0 && config.voice.tempo === 1) return wav; // Qwen3 pur (T11.14)
               const opts = { url: config.voice.url, speed: config.voice.speed, pitchSemitones: config.voice.pitchSemitones, tempo: config.voice.tempo, timeoutMs: config.voice.timeoutMs };
               return ghostProcess(wav, opts, { spawnFn: spawn });

@@ -1,13 +1,55 @@
+// BUG-0022: Textsprache erkennen — Stoppwörter und Formen, nie Code, Pfade oder Namen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { speechLanguage } from "../src/speech-language.ts";
+import { languageScore, speechLanguage } from "../src/speech-language.ts";
 import { fetchKokoroWav } from "../src/tts.ts";
 
-test("Vorlesen: Textsprache gewinnt über die UI-Sprache", () => {
-  assert.equal(speechLanguage("The build is ready, and all tests passed.", "de"), "en");
-  assert.equal(speechLanguage("Der Build ist fertig und die Tests sind grün.", "en"), "de");
+test("Spracherkennung: deutsche und englische Agent-Meldungen", () => {
+  const german = [
+    "Der Build ist fertig und alle Tests sind grün.",
+    "Merge-Konflikt behoben, Tests laufen wieder durch.",
+    "Läuft wieder.",
+    "Der WebSocket Reconnect im Kiosk ist gefixt. PR 18 wurde gemergt, alle 42 Tests sind grün.",
+    "Ich habe aus dem Pixel-Art-Original einen ersten 3D-Nyx als GLB gebaut.",
+    "Die offene Messung ist weiterhin blockiert, solange der Pi offline ist.",
+    "Kein Fehler gefunden.",
+  ];
+  const english = [
+    "The build is ready, and all tests passed.",
+    "Merged, deployed, verified.",
+    "Build passed, lint clean.",
+    "The reconnect bug is fixed. A visibility change listener now detects a dead websocket.",
+    "I updated the README and all tests pass.",
+    "Remaining risk: the 30 s timeout on iOS Safari when the tab was backgrounded.",
+    "Updated Docker, Kubernetes and Terraform configs.",
+  ];
+  for (const text of german) assert.equal(speechLanguage(text, "en"), "de", text);
+  for (const text of english) assert.equal(speechLanguage(text, "de"), "en", text);
+});
+
+test("Spracherkennung: Code, Pfade und Bezeichner wählen die Sprache nicht", () => {
+  assert.deepEqual(languageScore("42 /mnt/omarchy_data/30_repos `ERR_MODULE_NOT_FOUND` a/b/c.ts 04688b2 v6"), { de: 0, en: 0 });
+  assert.equal(speechLanguage("Fixed `ws.readyState` in `web/src/app.ts` and `companion/src/web-server.ts`.", "de"), "en");
   assert.equal(speechLanguage("All tests passed. The file is ready. `für und die`", "de"), "en");
-  assert.equal(speechLanguage("VoidWarden 2.0", "en"), "en");
+});
+
+test("Spracherkennung: Wörter, die es in beiden Sprachen gibt, entscheiden nicht", () => {
+  // `was`, `also`, `am`, `in`, `will`, `die` zählen für keine Seite.
+  assert.equal(speechLanguage("Will also die am was in", "de"), "de");
+  assert.equal(speechLanguage("Will also die am was in", "en"), "en");
+});
+
+test("Spracherkennung: ohne Beweis gilt die eingestellte Sprache", () => {
+  for (const text of ["", "   ", "VoidWarden 2.0", "PR 18", "Ok.", "2048", "```ts\ncode\n```"]) {
+    assert.equal(speechLanguage(text, "de"), "de", JSON.stringify(text));
+    assert.equal(speechLanguage(text, "en"), "en", JSON.stringify(text));
+  }
+});
+
+test("Spracherkennung: Großschreibung mitten im Satz deutet auf Deutsch, Eigennamen im Englischen kippen es nicht", () => {
+  const score = languageScore("Ich habe den Fehler in der Datei behoben.");
+  assert.ok(score.de > score.en, JSON.stringify(score));
+  assert.equal(speechLanguage("Chris and Alex reviewed the Docker and Kubernetes changes yesterday.", "de"), "en");
 });
 
 test("Beide Sprachen nutzen dieselbe feste Nyx-Stimme; ein anderes Profil schlägt sichtbar fehl", async () => {

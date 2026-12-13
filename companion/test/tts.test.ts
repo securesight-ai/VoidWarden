@@ -137,3 +137,20 @@ test("TTS backends resolve their own German and English voices", async () => {
     assert.equal(body.instruct, undefined, "display text never becomes a persona instruction");
   }
 });
+
+test("VoiceService: reicht die erkannte Sprache an die Synthese weiter (ein Cue, eine Sprache)", async () => {
+  const seen: Array<{ text: string; lang: string }> = [];
+  const svc = new VoiceService(undefined, {
+    fetchWav: async (text, _speed, lang) => {
+      seen.push({ text, lang });
+      return new Uint8Array([1]);
+    },
+    ghost: async (w) => w,
+  });
+  await svc.speak("de-cue", "idle", "Eine Aufgabe ist fertig.", "de");
+  await svc.speak("en-cue", "idle", "The build is done.", "en");
+  assert.deepEqual(seen, [
+    { text: "Eine Aufgabe ist fertig.", lang: "de" },
+    { text: "The build is done.", lang: "en" },
+  ]);
+});

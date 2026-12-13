@@ -160,3 +160,25 @@ AncientVoid-Hub konfiguriert. Unter „Menü → Sprache“ die Aufnahmetaste be
 halten. Die gewählte Sprache (DE oder EN) wird für die Aufnahme und die Antwort
 übernommen. Beispiele sind „Welche Sessions laufen?“ oder „What approvals are
 pending?“.
+
+## Stimme des Web-Kiosks
+
+`voice.url` wählt den TTS-Dienst (ADR-0013), `voice.lang` die Sprache für Texte
+ohne erkennbare Sprache. Deutsch und Englisch erkennt der Companion selbst
+(ADR-0016). Für automatische Ansagen — Statuswechsel und Abschluss-Kurzfassung —
+ist der CUDA-Dienst auf Hivemind zu empfehlen
+(`http://100.74.58.126:18195/tts`, dort `tts-nyx.service`): gleiches Modell und
+gleiche Persona wie der CPU-Dienst, aber mehrfach schneller. Der CPU-Dienst
+(`:18801`) braucht für eine zweisätzige Kurzfassung Minuten. Nach einer
+Änderung an `voice` ist der Dienst neu zu starten.
+
+Prüfen am laufenden Dienst (Session-ID aus dem Kiosk oder `voidwarden status`):
+
+```bash
+curl -s -X POST http://127.0.0.1:8791/summary -H 'content-type: application/json' \
+  -d '{"session_id":"<id>"}'          # {"session_id":…,"text":…,"lang":"de"|"en"}
+```
+
+`lang` ist die erkannte Sprache, `text` die Kurzfassung (leer, wenn die Nachricht
+nur Code enthält). Fehler sind sichtbar: 404 ohne Nachricht, 502 bei
+Hub-Fehler; dazu `web:summary_error` und `voice:completion_message_error` im Log.

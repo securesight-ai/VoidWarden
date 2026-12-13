@@ -418,6 +418,35 @@ test("WebServer: /voice/:id liefert WAV, unbekannte ID → 404", async (t) => {
   assert.equal(miss.status, 404);
 });
 
+// --- EPIC-P19: POST /summary — Kurzfassung der letzten Agent-Nachricht -------------
+test("WebServer: POST /summary liefert die Kurzfassung je Session; unbekannt 404, ungültig 400, Fehler 502, ohne Handler 501", async (t) => {
+  const server = new WebServer({
+    host: "127.0.0.1", port: 0, optInAllInterfaces: false, heartbeatMs: 60_000,
+    getWebState: stateRef().getWebState, decide: null, log: quietLog,
+    summary: async (sessionId) => {
+      if (sessionId === "boom") throw new Error("hub unreachable");
+      return sessionId === "s1" ? { text: "Der Bug ist behoben.", lang: "en" } : null;
+    },
+  });
+  await server.start();
+  t.after(() => void server.stop());
+  const port = serverPort(server);
+  const post = (body: string): Promise<Response> =>
+    fetch(`http://127.0.0.1:${port}/summary`, { method: "POST", headers: { "content-type": "application/json" }, body });
+  const hit = await post(JSON.stringify({ session_id: "s1" }));
+  assert.equal(hit.status, 200);
+  assert.deepEqual(await hit.json(), { session_id: "s1", text: "Der Bug ist behoben.", lang: "en" });
+  assert.equal((await post(JSON.stringify({ session_id: "nope" }))).status, 404);
+  assert.equal((await post(JSON.stringify({}))).status, 400);
+  assert.equal((await post("{kein json")).status, 400);
+  const boom = await post(JSON.stringify({ session_id: "boom" }));
+  assert.equal(boom.status, 502);
+  const off = new WebServer({ host: "127.0.0.1", port: 0, optInAllInterfaces: false, heartbeatMs: 60_000, getWebState: () => null, decide: null, log: quietLog });
+  await off.start();
+  t.after(() => void off.stop());
+  assert.equal((await fetch(`http://127.0.0.1:${serverPort(off)}/summary`, { method: "POST" })).status, 501);
+});
+
 test("Kiosk-WS: Start, binäres Audio und Ende gehen zum Fake-Handler, Freigaben sperren den Pfad", { timeout: 5000 }, async (t) => {
   const ref = stateRef();
   ref.set(baseFrame());

@@ -21,3 +21,18 @@ export function isCueCurrent(cue: CueRef, now: NowRef): boolean {
   }
   return now.state === cue.state;
 }
+
+export interface CompletionNow {
+  sessions: ReadonlyArray<{ id?: string; status: string; archived?: boolean }>;
+  approvalPending: boolean;
+}
+
+/**
+ * Eine Abschluss-Kurzfassung gilt, solange dieselbe Session noch wartet und keine
+ * Freigabe dazwischenkommt. Arbeitet sie schon wieder, hat der Mensch sie gelesen.
+ */
+export function isCompletionCueCurrent(sessionId: string, now: CompletionNow): boolean {
+  if (now.approvalPending) return false;
+  const session = now.sessions.find((s) => s.id === sessionId);
+  return session !== undefined && session.archived !== true && session.status === "idle";
+}

@@ -178,3 +178,14 @@ explizit den Dienst; `language` wählt dessen Standardstimme. Das Browser-Audio
 bleibt beim Companion-Origin. Bei Pitch 0 und Tempo 1 wird FFmpeg umgangen.
 AncientVoid-STT (Mikrofon → Whisper → Text) ist davon unabhängig und wird
 nicht als Teil der Nyx-Sprachausgabe aufgerufen.
+
+## Ergänzung: Sprachfassung (EPIC-P19)
+
+`speech-text.ts` (rein) macht Agent-Text sprechbar und zieht die
+Kurzfassung; `speech-language.ts` (rein) erkennt die Textsprache. `main.ts`
+verkettet beides vor jeder Synthese: `VoiceService.speak(id, state, phrase, lang)`
+gibt die Sprache je Cue vor, `HubClient.lastAssistantEvent` liest `payload.text`
+der letzten Assistant-Nachricht, `voice_gate.ts` entscheidet über die
+Aktualität einer Abschluss-Ansage. Der Web-Server bietet `POST /summary`
+(Kurzfassung je Session); `web/src/summary.ts` formt daraus das Gesprochene.
+Kein LLM: Die Kurzfassung ist ein Auszug (ADR-0016).

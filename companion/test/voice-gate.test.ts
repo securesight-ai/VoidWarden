@@ -29,9 +29,18 @@ test("BUG-0012: attention-Cue ist veraltet bei Entscheidung, Ablauf oder Nachfol
   assert.equal(isCueCurrent(cue, { state: "approval_pending", approvalId: "a2" }), false, "neue Approval hat abgelöst");
 });
 
-test("BUG-0012-Verdrahtung: maybeSpeak prüft Cue-Aktualität vor dem Broadcast", () => {
+test("BUG-0012-Verdrahtung: kein Cue geht ohne vorherige Aktualitätsprüfung auf den Weg", () => {
   const src = readFileSync(join(here, "../src/main.ts"), "utf8");
-  assert.ok(src.includes("isCueCurrent(cueRef, now)"), "isCueCurrent-Aufruf fehlt");
-  assert.ok(src.includes("voice:skipped_stale"), "Stale-Skip-Log fehlt");
-  assert.ok(src.indexOf("isCueCurrent(cueRef, now)") < src.indexOf("broadcastVoice({ id, state, phrase, error: false })"), "Prüfung muss vor dem Broadcast stehen");
+  const speakCue = src.slice(src.indexOf("const speakCue = "), src.indexOf("const completionAnnouncement"));
+  const gate = speakCue.indexOf("if (!current())");
+  const broadcast = speakCue.indexOf("broadcastVoice({ id, state, phrase, error: false })");
+  assert.ok(gate > -1, "Aktualitätsprüfung fehlt");
+  assert.ok(broadcast > -1, "Broadcast fehlt");
+  assert.ok(gate < broadcast, "Prüfung muss vor dem Broadcast stehen");
+  assert.ok(speakCue.includes("voice:skipped_stale"), "Stale-Skip-Log fehlt");
+  // Vorlagen-Cue prüft Zustand und Session, Abschluss-Cue, ob dieselbe Session noch wartet.
+  const maybe = src.slice(src.indexOf("const maybeSpeak = "));
+  assert.ok(maybe.includes("isCueCurrent(cueRef, now)"), "Vorlagen-Cue prüft den Zustand");
+  assert.ok(maybe.includes("isCompletionCueCurrent("), "Abschluss-Cue prüft die Session");
+  assert.ok(!/voice\??\.speak\(/.test(maybe), "maybeSpeak synthetisiert nur über speakCue");
 });

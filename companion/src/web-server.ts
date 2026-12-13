@@ -153,6 +153,8 @@ export interface WebServerOptions {
   /** EPIC-P11 T11.5: WAV-Cue-Auslieferung für /voice/:id; undefined/null = Endpoint 404. */
   /** T11.12: /say — beliebigen Text via TTS-Kette sprechen; undefined = Endpoint deaktiviert. */
   sayText?: ((text: string, lang?: "de" | "en") => Promise<Uint8Array>) | undefined;
+  /** EPIC-P19: /summary — Kurzfassung der letzten Agent-Nachricht einer Session; null = Endpoint 501. */
+  summary?: ((sessionId: string) => Promise<{ text: string; lang: "de" | "en" } | null>) | null;
   /** T11.14: Sprache global umschalten (DE/EN). */
   setLang?: (lang: "de" | "en") => void;
   getVoiceCue?: ((id: string) => { wav: Uint8Array; state: string } | null) | null;
@@ -679,6 +681,33 @@ export class WebServer {
               res.writeHead(502); res.end(`tts error: ${String(err).slice(0, 120)}`);
             });
         } catch { res.writeHead(400); res.end("bad json"); }
+      });
+      return;
+    }
+    // EPIC-P19: /summary — Kurzfassung der letzten Agent-Nachricht (lesen, gleiche TTS-Sprache)
+    const summaryMatch = /^\/summary$/.exec((req.url ?? "").split("?")[0] ?? "");
+    if (req.method === "POST" && summaryMatch !== null) {
+      const summaryFn = this.opts.summary;
+      if (typeof summaryFn !== "function") { res.writeHead(501); res.end("summary disabled"); return; }
+      let sbody = "";
+      req.on("data", (c: Buffer) => { sbody += c.toString("utf8"); });
+      req.on("end", () => {
+        let parsed: { session_id?: unknown } = {};
+        try { parsed = JSON.parse(sbody) as { session_id?: unknown }; } catch { /* unten 400 */ }
+        const sessionId = parsed.session_id;
+        if (sbody.length > 256 || typeof sessionId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(sessionId)) {
+          res.writeHead(400); res.end("session_id required"); return;
+        }
+        summaryFn(sessionId)
+          .then((out) => {
+            if (out === null) { res.writeHead(404); res.end("no summary"); return; }
+            res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+            res.end(JSON.stringify({ session_id: sessionId, text: out.text, lang: out.lang }));
+          })
+          .catch((err: unknown) => {
+            this.opts.log.warn("web:summary_error", { error: String(err).slice(0, 120) });
+            res.writeHead(502); res.end("summary unavailable");
+          });
       });
       return;
     }

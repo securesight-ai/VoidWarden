@@ -9,6 +9,7 @@
 import { QUESTION_TOOLS, SESSION_STATUSES } from "@ancientvoid/contracts";
 import type { ApprovalInput, SessionInput } from "./aggregate.ts";
 import { sanitizeText } from "./sanitize.ts";
+import { speakableName } from "./speech-text.ts";
 
 export type FocusStatus = "approval" | "question" | "error" | "working" | "idle" | "other";
 
@@ -159,11 +160,8 @@ const NAME_MAX = 16;
  * wir nie. Fehlt der Adapter, bleibt der alte Alias `Agent <ref>`.
  */
 export function aliasFor(s: SessionInput, ref: string): string {
-  if (typeof s.project === "string") {
-    const base = s.project.split(/[\\/]+/).filter((p) => p !== "").pop() ?? "";
-    const clean = sanitizeText(base, 80).slice(0, NAME_MAX);
-    if (clean.length > 0) return clean;
-  }
+  const project = projectName(s);
+  if (project !== null && project.length > 0) return project.slice(0, NAME_MAX);
   if (s.titleSource === "manual" && typeof s.title === "string") {
     // eslint-disable-next-line no-control-regex -- Steuerzeichen aus Hub-Text entfernen
     const clean = s.title.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
@@ -173,6 +171,19 @@ export function aliasFor(s: SessionInput, ref: string): string {
   const room = NAME_MAX - ref.length - 1;
   const head = adapter.length > 0 ? adapter.slice(0, Math.max(1, room)) : "Agent";
   return `${head} ${ref}`.slice(0, NAME_MAX);
+}
+
+/** Projektname (Verzeichnisname) der Session, bereinigt — der Anzeigename nach ADR-0010, vor dem Kürzen. */
+export function projectName(s: SessionInput): string | null {
+  if (typeof s.project !== "string") return null;
+  const base = s.project.split(/[\\/]+/).filter((p) => p !== "").pop() ?? "";
+  return sanitizeText(base, 80);
+}
+
+/** Name für die Stimme (EPIC-P19): Projektname ungekürzt mit gesprochenen Unterstrichen, sonst der Anzeige-Alias. */
+export function speechName(s: SessionInput, ref: string): string {
+  const project = projectName(s);
+  return speakableName(project !== null && project.length > 0 ? project.slice(0, 40) : aliasFor(s, ref));
 }
 
 export function toFocusSessions(sessions: SessionInput[], approvals: ApprovalInput[], nowMs: number): FocusSession[] {

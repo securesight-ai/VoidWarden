@@ -29,7 +29,14 @@ const SessionItem = z.object({
     .optional(),
 });
 
-const EventItem = z.object({ seq: z.number().int(), type: z.string(), summary: z.string().optional() });
+/** NormalizedEvent: `summary` ≤ 200 Zeichen; `payload` ≤ 4 KB, größere Texte liegen als Blob (nur `preview`). */
+const EventItem = z.object({
+  seq: z.number().int(),
+  type: z.string(),
+  summary: z.string().optional(),
+  payload: z.record(z.string(), z.unknown()).optional(),
+});
+const ASSISTANT_TEXT_MAX_CHARS = 4000;
 
 const ApprovalItem = z.object({
   id: z.string().min(1),
@@ -68,6 +75,13 @@ export interface HubNotificationItem {
   title: string;
   detail: string | null;
   createdAt: string;
+}
+
+/** Jüngste Assistant-Nachricht einer Session: `seq` kennzeichnet sie, `summary` ist der gekürzte Kopf. */
+export interface AssistantEvent {
+  seq: number;
+  summary: string;
+  text: string;
 }
 
 export interface HubSnapshot {
@@ -176,19 +190,32 @@ export class HubClient {
 
   /**
    * Jüngste Agent-Nachricht einer Session (nur Anzeige-Text, ADR-0004/0010). Fragt nur die letzten
-   * 60 Events ab; ohne assistant-Event darin `null`.
+   * 60 Events ab; ohne assistant-Event darin `null`. `text` ist der Volltext aus `payload.text`
+   * (≤ 4 KB, EPIC-P19), sonst die gekürzte `summary`.
    */
-  async lastAssistantMessage(sessionId: string, lastSeq: number): Promise<string | null> {
+  async lastAssistantEvent(sessionId: string, lastSeq: number): Promise<AssistantEvent | null> {
     const afterSeq = Math.max(0, lastSeq - 60);
     const events = await this.getJson(
       `/api/sessions/${encodeURIComponent(sessionId)}/events?afterSeq=${afterSeq}&limit=60`,
       z.array(EventItem),
     );
     for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i] as z.infer<typeof EventItem>;
-      if (e.type === "assistant" && typeof e.summary === "string" && e.summary.trim() !== "") return e.summary;
+      const e = events[i];
+      if (e === undefined) continue;
+      if (e.type === "assistant" && typeof e.summary === "string" && e.summary.trim() !== "") {
+        const text = e.payload?.["text"];
+        return {
+          seq: e.seq,
+          summary: e.summary,
+          text: typeof text === "string" && text.trim() !== "" ? text.slice(0, ASSISTANT_TEXT_MAX_CHARS) : e.summary,
+        };
+      }
     }
     return null;
+  }
+
+  async lastAssistantMessage(sessionId: string, lastSeq: number): Promise<string | null> {
+    return (await this.lastAssistantEvent(sessionId, lastSeq))?.summary ?? null;
   }
 
   async health(): Promise<boolean> {

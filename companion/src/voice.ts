@@ -1,5 +1,6 @@
 import type { SessionInput } from "./aggregate.ts";
-import { aliasFor } from "./focus.ts";
+import { aliasFor, speechName } from "./focus.ts";
+import type { SpeechLanguage } from "./speech-language.ts";
 
 /**
  * Nyx-Voice-Phrasen (T11.12): INHALT ZUERST, Sprichwort als Anhängsel.
@@ -76,7 +77,22 @@ const SESSION_VOICE = new Map([
 export interface SessionVoice {
   id: string;
   status: string;
+  /** Status vor dem Wechsel — entscheidet, ob Leerlauf ein Abschluss ist. */
+  previous: string;
+  /** Projektname für die Stimme. */
+  name: string;
   phrase: string;
+}
+
+/** Messbare Kennung eines Abschlusses: Die Session hat gearbeitet und wartet jetzt. */
+export function isCompletion(session: Pick<SessionVoice, "previous" | "status">): boolean {
+  return session.status === "idle" && (session.previous === "working" || session.previous === "starting");
+}
+
+/** Ansage eines Abschlusses in der Sprache der Kurzfassung; ohne Kurzfassung nur der Abschluss. */
+export function completionPhrase(name: string, short: string, lang: SpeechLanguage): string {
+  const intro = lang === "en" ? `${name} is done.` : `${name} ist fertig.`;
+  return short === "" ? intro : `${intro} ${short}`;
 }
 
 /** One actual transition per poll. Mere activity, reordering and startup are silent. */
@@ -92,7 +108,13 @@ export function changedSessionVoice(previous: SessionInput[], current: SessionIn
     const timestamp = Date.parse(session.updatedAt ?? "");
     const updatedAt = Number.isFinite(timestamp) ? timestamp : -Infinity;
     if (change !== null && updatedAt <= latestAt) continue;
-    change = { id: session.id, status: session.status, phrase: `${aliasFor(session, session.id.slice(0, 8))} ${line}` };
+    change = {
+      id: session.id,
+      status: session.status,
+      previous: previousStatus,
+      name: speechName(session, session.id.slice(0, 8)),
+      phrase: `${aliasFor(session, session.id.slice(0, 8))} ${line}`,
+    };
     latestAt = updatedAt;
   }
   return change;

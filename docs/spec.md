@@ -327,6 +327,20 @@ einen Zustandswechsel verzögern.
   AncientVoid-STT. Die Plan-API liefert eine Kurzantwort zu laufenden Sessions
   oder offenen Freigaben. Der Kiosk zeigt sie an und liest sie bei aktivem Ton
   über die Nyx-Stimme vor.
+- Sprachfassung und Abschluss-Kurzfassung (EPIC-P19, ADR-0016): Was Nyx spricht,
+  ist Prosa — Code, Pfade, Bezeichner und ein Befehl nach Präposition entfallen
+  vor der Synthese. Der Companion erkennt Deutsch oder Englisch aus dieser
+  Prosa; ohne Beleg gilt die eingestellte Sprache, und ein Cue hat genau eine
+  Sprache. Endet eine Session aus `starting` oder `working` natürlich im
+  `idle`, spricht Nyx automatisch „<Projekt> ist fertig." und bis zu zwei ganze
+  Sätze (höchstens 180 Zeichen) der letzten Assistant-Nachricht (`payload.text`,
+  höchstens 4 KB), bevorzugt aus einer vom Agenten selbst betitelten
+  Zusammenfassung. Der Auszug ist extraktiv (kein LLM), wird je Nachricht nur
+  einmal angesagt und entfällt, wenn die Session schon wieder arbeitet,
+  archiviert ist oder eine Freigabe wartet. Ein Tipp auf Nyx und
+  „Menü → Status" lesen dieselbe Kurzfassung (`POST /summary`, dann `/say`);
+  fehlt sie, den Statustext. Kein Abschluss nach Stopp, Parken, Fehler oder beim
+  Anlauf des Companions.
 - Vorschau für Sprachbefehle (EPIC-P16 T16.6): Ein Plan wird vor jeder
   Schreibaktion im Menü angezeigt. Die Bestätigung gilt einmalig für diesen
   Plan und diese Verbindung, höchstens zehn Sekunden. Möglich sind „Ausführen“

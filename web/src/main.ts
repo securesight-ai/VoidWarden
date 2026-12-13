@@ -31,6 +31,7 @@ import {
 } from "./player.ts";
 import { tileDot, tileName, tileSecondLine, sortTiles } from "./tiles.ts";
 import { sayDone, sayTap, type SayGate } from "./say.ts";
+import { parseSummary, speechFrom, type SessionSummary } from "./summary.ts";
 import { takeBodyText } from "./take-text.ts";
 import { createVoiceUnlock, unlockFromGesture, relockAfterBlocked, isAudioLocked } from "./voice-unlock.ts";
 import { createKioskRecorder, KioskPushToTalk, type RecordingStatus } from "./kiosk-recording.ts";
@@ -134,14 +135,32 @@ async function speakText(speech: string, bubbleBody: string, lang = nyxLang): Pr
   }
 }
 
+/** Kurzfassung der letzten Agent-Nachricht einer Session (EPIC-P19); null = nicht verfügbar. */
+async function fetchSummary(sessionId: string): Promise<SessionSummary | null> {
+  try {
+    const res = await fetch("/summary", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId }),
+    });
+    if (!res.ok) throw new Error(`summary ${String(res.status)}`);
+    return parseSummary(await res.json());
+  } catch (err) {
+    console.error("summary: Kurzfassung nicht verfügbar", err);
+    return null;
+  }
+}
+
 async function speakLastMessage(): Promise<void> {
   const focus = focusSession(currentSessions());
   const msg = focus?.lastAssistantMessage;
-  if (focus === null || typeof msg !== "string" || msg === "") {
+  if (focus === null) {
     showBubble("voice", "Nyx", "Keine letzte Nachricht zum Vorlesen vorhanden.");
     return;
   }
-  await speakText(msg, msg);
+  // EPIC-P19: Kurzfassung statt ganzer Nachricht; ohne sie die letzte Nachricht wie bisher.
+  const speech = speechFrom(focus.name, await fetchSummary(focus.id), typeof msg === "string" && msg !== "" ? msg : "Keine Zusammenfassung verfügbar.", nyxLang);
+  await speakText(speech.text, speech.bubble, speech.lang);
 }
 
 /**
@@ -162,7 +181,9 @@ async function speakFocusStatus(): Promise<void> {
   }
   const item = statusBubbleFor(focusItem, Date.now());
   showBubble(item.kind, item.title, item.body);
-  await speakText(`${item.title}. ${item.body}`, item.body);
+  // EPIC-P19: auch der Status liest die Kurzfassung, nicht den Nachrichten-Anfang.
+  const speech = speechFrom(item.title, await fetchSummary(focusItem.id), item.body, nyxLang);
+  await speakText(speech.text, speech.bubble, speech.lang);
 }
 // T11.13: Double-Tap entfernt — Kopf/Körper-Zonen ersetzen ihn
 

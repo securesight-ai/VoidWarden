@@ -49,7 +49,7 @@ from implementations.
 - **pre-push hook:** `npm run lint` and `npm run typecheck`; full test set via
   `npm run gate`.
 - One topic per PR; protocol changes separate from implementation.
-- There is no CI pipeline yet — the **local** `npm run gate` is what counts.
+- CI (`.github/workflows/ci.yml`: jobs `verify`, `firmware`, `gate`) runs on every PR; the local `npm run gate` stays the full set (it adds the golden check, which CI leaves out because it SKIPs without Playwright). `@ancientvoid/contracts` is taken from the AncientVoid commit in `.ancientvoid-pin`; move the pin deliberately.
 - Merge via GitHub PR (squash or merge commit, either is fine), never commit
   directly to `main`.
 

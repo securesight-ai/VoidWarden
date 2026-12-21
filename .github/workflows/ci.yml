@@ -45,6 +45,7 @@ jobs:
       - run: npm test
       - run: npm run check:protocol
       - run: npm run check:assets
+      - run: npm run check:versions
       - name: Commit-Notation (nur PRs)
         if: github.event_name == 'pull_request'
         run: |

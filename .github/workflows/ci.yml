@@ -38,7 +38,8 @@ jobs:
           git -C ../AncientVoid checkout --quiet "$pin"
           (cd ../AncientVoid && npm ci --workspace=@ancientvoid/contracts --ignore-scripts)
       - run: npm ci --ignore-scripts
-      - run: sudo apt-get install -y --no-install-recommends clang-format
+      # ffmpeg: die Sprach-Tests (ghostProcess) rufen es echt auf — ohne es wären sie rot, nicht übersprungen.
+      - run: sudo apt-get install -y --no-install-recommends clang-format ffmpeg
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

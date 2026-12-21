@@ -1,0 +1,92 @@
+# EPIC-P116 T116.9 — CI für VoidWarden: damit „grün“ eine Maschine hat (vorher nur das lokale `npm run gate`).
+# Jobs: verify (Node: Typen, Lint, Tests, Protokoll, Assets, Commit-Notation), firmware (PlatformIO: Host-Tests + ESP32-Build),
+# gate (Sammelpunkt für den Branch-Schutz; rot, sobald ein Job nicht grün ist — auch bei Skip).
+# `check:golden` fehlt bewusst: ohne Playwright meldet es SKIP — ein Skip zählt nie als Pass (CONTRIBUTING).
+# @ancientvoid/contracts kommt per `file:../../AncientVoid/…`: der Nachbar wird auf den Stand aus `.ancientvoid-pin`
+# geholt (EPIC-P116 3.6: der Pin wechselt nur bewusst, nicht mit dem Tageswetter von AncientVoid-main).
+# Konvention: Actions per SHA.
+name: ci
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # companion/package.json zeigt auf file:../../AncientVoid/…; vom Workspace-Wurzelverzeichnis aus ist das `../AncientVoid`.
+      - name: AncientVoid-Nachbar auf dem gepinnten Stand
+        run: |
+          pin="$(tr -d '[:space:]' < .ancientvoid-pin)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::.ancientvoid-pin ist kein 40-stelliger Commit"; exit 1; }
+          git clone --quiet https://github.com/securesight-ai/AncientVoid.git ../AncientVoid
+          git -C ../AncientVoid checkout --quiet "$pin"
+          (cd ../AncientVoid && npm ci --workspace=@ancientvoid/contracts --ignore-scripts)
+      - run: npm ci --ignore-scripts
+      # ffmpeg: die Sprach-Tests (ghostProcess) rufen es echt auf — ohne es wären sie rot, nicht übersprungen.
+      - run: sudo apt-get install -y --no-install-recommends clang-format ffmpeg
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run check:protocol
+      - run: npm run check:assets
+      - name: Commit-Notation (nur PRs)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --quiet origin main:refs/remotes/origin/main
+          npm run check:commits
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # (wie in verify) companion/package.json zeigt auf file:../../AncientVoid/…; vom Workspace-Wurzelverzeichnis aus ist das `../AncientVoid`.
+      - name: AncientVoid-Nachbar auf dem gepinnten Stand
+        run: |
+          pin="$(tr -d '[:space:]' < .ancientvoid-pin)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::.ancientvoid-pin ist kein 40-stelliger Commit"; exit 1; }
+          git clone --quiet https://github.com/securesight-ai/AncientVoid.git ../AncientVoid
+          git -C ../AncientVoid checkout --quiet "$pin"
+          (cd ../AncientVoid && npm ci --workspace=@ancientvoid/contracts --ignore-scripts)
+      - run: npm ci --ignore-scripts
+      # Die Host-Tests laden firmware/data/nyx.spr (git-ignoriert, erzeugt von der Asset-Pipeline).
+      - run: npm run assets
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini', 'firmware/platformio.version') }}
+      - name: PlatformIO in der gepinnten Version
+        run: python3 -m pip install --user "platformio==$(tr -d '[:space:]' < firmware/platformio.version)"
+      - run: ~/.local/bin/pio test -e native -d firmware
+      - run: ~/.local/bin/pio run -e esp32 -d firmware
+  gate:
+    if: always()
+    needs: [verify, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - name: alle Jobs grün?
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Ergebnisse: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || { echo "::error::ein Job ist $r"; exit 1; }; done

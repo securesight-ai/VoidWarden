@@ -21,7 +21,7 @@ to humans and coding agents alike.
 
 1. `npm test && npm run lint && npm run typecheck` — green. For firmware
    changes additionally `npm run test:fw && npm run build:fw`, for protocol
-   changes `npm run check:protocol`.
+   changes `npm run check:protocol`. Version bumps: all workspace `package.json` versions move together and the protocol version in `protocol/src/index.ts` must equal `kProtocolVersion` in the firmware — `npm run check:versions` enforces it.
 2. New behavior: first a test that fails without the change.
 3. Every feature references a quality bar (`docs/spec.md` §9, W1–W9) and an
    epic — no feature without both.

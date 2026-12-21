@@ -1,6 +1,6 @@
 # VoidWarden
 
-**The physical face of [AncientVoid](https://github.com/SiLenTTz/AncientVoid).**
+**The physical face of [AncientVoid](https://github.com/securesight-ai/AncientVoid).**
 VoidWarden is the pixel-art desk companion **Nyx**: she shows the aggregated
 state of all your coding-agent sessions and takes `write` approvals by touch
 — human-in-the-loop, literally on your desk. Local and self-hosted, no cloud
@@ -54,7 +54,7 @@ ILI9341 320×240) as a pure status display next to it. The firmware renders
 Nyx over USB-serial; touch approval on the board is work in progress
 (see roadmap).
 
-## Status (Nov 15, 2026, honest)
+## Status (Dec 21, 2026, honest)
 
 **Built and running** — companion with serial bridge and simulator; board
 renderer showing all seven states on real hardware; the **web kiosk** in
@@ -68,6 +68,20 @@ gesture, speech bubbles, ticker, read-aloud and voice.
 pixel-art atlas (P5), on-device UI shell, agent overview, bubbles and voice
 (P6–P9), multi-display support (P12), stage v2 with answerable questions
 (P13). The roadmap is tracked as epics in the (German) engineering docs.
+
+## Versions
+
+VoidWarden, AncientVoid and the Echoes of the Void site are released
+together: the same `vX.Y.Z` (or `vX.Y.Z-rc.N`) tag means the states belong
+together. This repo pins the AncientVoid state it is built and tested against
+in [`.ancientvoid-pin`](.ancientvoid-pin) (currently AncientVoid `v1.0.0-rc.2`);
+the pin only moves on purpose. `npm run check:versions` keeps the version
+numbers (package, protocol, firmware, service worker) consistent. The AncientVoid
+release notes list which states fit together (`compat.json`). The existing
+`v1.0.0` tag predates this scheme and stays as it is.
+
+CI runs on `release/**` branches only (and by hand); `main` is gated locally
+with `npm run gate`.
 
 ## Quick start
 
@@ -88,11 +102,11 @@ that is the normal phone/tablet path. Flags: `--yes`, `--hub-url=<u>`,
 `--av-checkout=<path>`, `--web-port=<n>`, `--no-web-build`, `--check-board`.
 Troubleshooting: [`docs/operations.md`](docs/operations.md) §4.
 
-**Note for visitors:** `@ancientvoid/contracts` is a `file:` dependency on the
-[AncientVoid](https://github.com/SiLenTTz/AncientVoid) repo. Its public
-repository is being prepared — until its code lands there, VoidWarden cannot
-be installed or built from this repo alone. The code is here to read and
-watch; the hub follows shortly.
+**Note:** `@ancientvoid/contracts` is a `file:` dependency on a sibling checkout of
+the public [AncientVoid](https://github.com/securesight-ai/AncientVoid) repo
+(`../AncientVoid`, or `./setup.sh --av-checkout=<path>`), checked out at the
+commit in `.ancientvoid-pin`. A standalone tarball of the contracts package follows with
+the first stable AncientVoid release.
 
 **Connect a phone/tablet:** open the kiosk URL (same network or tailnet; for
 LAN set `web.host: "0.0.0.0"` + `web.optInAllInterfaces: true` — a deliberate
@@ -149,7 +163,7 @@ German for now — translations welcome.
 
 ## AncientVoid?
 
-[AncientVoid](https://github.com/SiLenTTz/AncientVoid) is the agent hub this
+[AncientVoid](https://github.com/securesight-ai/AncientVoid) is the agent hub this
 project displays: it runs your coding agents (claude, codex, opencode, …),
 aggregates their sessions and exposes approvals over HTTP. VoidWarden reads
 it with the HTTP API and the shared `@ancientvoid/contracts` package — no
@@ -162,6 +176,6 @@ for personal and non-commercial purposes. Commercial licensing: open an
 issue.
 
 > Required Notice: Copyright 2026 Jan Pfrommer
-> (https://github.com/SiLenTTz/VoidWarden)
+> (https://github.com/securesight-ai/VoidWarden)
 
 Pixel art, code and docs © 2026 Jan Pfrommer ([SiLenTTz](https://github.com/SiLenTTz)).

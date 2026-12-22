@@ -1,6 +1,6 @@
 {
   "name": "@voidwarden/companion",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Companion-Service: Hub-Client und Serial-Bridge zum ESP32.",

@@ -20,5 +20,6 @@ test("T116.8: fehlende Konstanten sind ein Fehler, kein stilles Grün", () => {
 test("T116.8: der echte Baum besteht die Prüfung", async () => {
   const { execFileSync } = await import("node:child_process");
   const out = execFileSync("node", ["scripts/check-versions.mjs"], { encoding: "utf8" });
-  assert.match(out, /check:versions — Produkt 1\.0\.0/);
+  const root = JSON.parse((await import("node:fs")).readFileSync("package.json", "utf8")).version; // folgt dem Release, keine feste Zahl
+  assert.match(out, new RegExp(`check:versions — Produkt ${root.replaceAll(".", "\\.")}`));
 });

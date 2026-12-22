@@ -1,6 +1,6 @@
 {
   "name": "@voidwarden/protocol",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Link-Protokoll v1: JSON-Schemas und goldene Fixtures (Quelle der Wahrheit für Companion und Firmware).",

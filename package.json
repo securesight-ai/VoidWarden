@@ -1,6 +1,6 @@
 {
   "name": "voidwarden",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "VoidWarden: Pixel-Art-Companion Nyx auf ESP32-Touch-Display für AncientVoid.",
   "type": "module",

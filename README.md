@@ -102,11 +102,12 @@ that is the normal phone/tablet path. Flags: `--yes`, `--hub-url=<u>`,
 `--av-checkout=<path>`, `--web-port=<n>`, `--no-web-build`, `--check-board`.
 Troubleshooting: [`docs/operations.md`](docs/operations.md) §4.
 
-**Note:** `@ancientvoid/contracts` is a `file:` dependency on a sibling checkout of
-the public [AncientVoid](https://github.com/securesight-ai/AncientVoid) repo
-(`../AncientVoid`, or `./setup.sh --av-checkout=<path>`), checked out at the
-commit in `.ancientvoid-pin`. A standalone tarball of the contracts package follows with
-the first stable AncientVoid release.
+**Note:** `@ancientvoid/contracts` is installed from the release file of the public
+[AncientVoid](https://github.com/securesight-ai/AncientVoid) repo
+(`ancientvoid-contracts-<version>.tgz`, URL in `companion/package.json`, checksum in
+the lockfile) — no sibling checkout needed. `.ancientvoid-pin` names the AncientVoid
+commit this version belongs to; the golden check (`./setup.sh --av-checkout=<path>`)
+still builds the hub from it.
 
 **Connect a phone/tablet:** open the kiosk URL (same network or tailnet; for
 LAN set `web.host: "0.0.0.0"` + `web.optInAllInterfaces: true` — a deliberate

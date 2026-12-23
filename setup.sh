@@ -10,7 +10,7 @@
 #
 # Flags:  --yes                keine Rückfragen, Defaults
 #         --hub-url=<u>        AncientVoid-Hub (Default http://127.0.0.1:7373)
-#         --av-checkout=<p>    AncientVoid-Checkout für @ancientvoid/contracts
+#         --av-checkout=<p>    AncientVoid-Checkout (nur für den Golden-Check, nicht mehr für die Contracts)
 #                             (Default: Sibling ../AncientVoid)
 #         --web-port=<n>       Kiosk-Port (Default 8791; anders, wenn dort
 #                             schon ein Dienst läuft)
@@ -70,30 +70,16 @@ else
   exit 2
 fi
 
-# ------------------------------------------------- 2 · contracts auflösen
+# ------------------------------------------------- 2 · contracts
 say "2/5 @ancientvoid/contracts"
-CONTRACTS="$AV_CHECKOUT/packages/contracts"
-if [ -d "$CONTRACTS" ]; then
-  echo "ok: $CONTRACTS"
-else
-  echo "FEHLT: $CONTRACTS nicht gefunden." >&2
-  echo "  Die package.json verlangt file:../../AncientVoid/packages/contracts —" >&2
-  echo "  VoidWarden muss neben einem AncientVoid-Checkout liegen, oder:" >&2
-  echo "  ./setup.sh --av-checkout=/pfad/zum/AncientVoid-Checkout" >&2
-  exit 2
-fi
+# EPIC-P116 T116.8: die Contracts kommen als Release-Datei von AncientVoid (package.json, mit Prüfsumme im Lockfile) —
+# kein Nachbar-Checkout und kein Symlink mehr. `--av-checkout` bleibt nur für `scripts/web-golden.mjs` (Hub-Build).
+echo "ok: Release-Datei laut companion/package.json (Pin: $(tr -d '[:space:]' < .ancientvoid-pin | cut -c1-9))"
 
 # ------------------------------------------------------------- 3 · installieren
 say "3/5 npm install"
 if [ ! -d node_modules ] || [ ! -d node_modules/@ancientvoid/contracts ]; then
-  npm install || { echo "npm install fehlgeschlagen" >&2; exit 5; }
-fi
-# npm löst file:-Deps als Symlink — außerhalb der Sibling-Anordnung bricht das;
-# der dokumentierte Fix (docs/operations.md §3) ist der manuelle Symlink.
-if [ ! -e node_modules/@ancientvoid/contracts ]; then
-  mkdir -p node_modules/@ancientvoid
-  ln -sfn "$CONTRACTS" node_modules/@ancientvoid/contracts
-  echo "Symlink gesetzt: node_modules/@ancientvoid/contracts -> $CONTRACTS"
+  npm ci || npm install || { echo "npm install fehlgeschlagen" >&2; exit 5; }
 fi
 node -e "import('@ancientvoid/contracts').then(() => console.log('ok: contracts importierbar'), (e) => { console.error('contracts nicht importierbar:', e.message); process.exit(3) })"
 

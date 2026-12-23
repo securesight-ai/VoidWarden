@@ -49,7 +49,7 @@ from implementations.
 - **pre-push hook:** `npm run lint` and `npm run typecheck`; full test set via
   `npm run gate`.
 - One topic per PR; protocol changes separate from implementation.
-- CI (`.github/workflows/ci.yml`: jobs `verify`, `firmware`, `gate`) runs only on `release/**` branches (push and PR to them) and by hand (`gh workflow run ci --ref <branch>`) — the free runner quota is reserved for releases, `main` is gated by the local `npm run gate`. Cut a release branch with `git push origin main:release/X.Y`, tag the green commit `vX.Y.Z-rc.N`/`vX.Y.Z` with the same number as AncientVoid; the local `npm run gate` stays the full set (it adds the golden check, which CI leaves out because it SKIPs without Playwright). `@ancientvoid/contracts` is taken from the AncientVoid commit in `.ancientvoid-pin`; move the pin deliberately.
+- CI (`.github/workflows/ci.yml`: jobs `verify`, `firmware`, `gate`) runs only on `release/**` branches (push and PR to them) and by hand (`gh workflow run ci --ref <branch>`) — the free runner quota is reserved for releases, `main` is gated by the local `npm run gate`. Cut a release branch with `git push origin main:release/X.Y`, tag the green commit `vX.Y.Z-rc.N`/`vX.Y.Z` with the same number as AncientVoid; the local `npm run gate` stays the full set (it adds the golden check, which CI leaves out because it SKIPs without Playwright). `@ancientvoid/contracts` comes from the AncientVoid release file named in `companion/package.json` (move it together with `.ancientvoid-pin`, deliberately).
 - Merge via GitHub PR (squash or merge commit, either is fine), never commit
   directly to `main`.
 

@@ -56,8 +56,8 @@ und Gruppe `uucp`, Symlink `/dev/voidwarden`) und `loginctl enable-linger`. Die 
 Eigener, sauberer Klon als Betriebsstand (nicht ein Arbeitsbaum): `git clone <remote> ~/.local/share/voidwarden && npm ci`.
 Dazu zwei Eigenheiten dieses Rechners, die die frühere Vorlage nicht kannte:
 
-- **`@ancientvoid/contracts`** ist eine `file:`-Abhängigkeit mit relativem Pfad (`../../AncientVoid/...`) und löst sich
-  außerhalb von `arbeitsbaeume/` nicht auf: `ln -sfn <AncientVoid>/packages/contracts node_modules/@ancientvoid/contracts`.
+- **`@ancientvoid/contracts`** kommt seit 1.1.0 als Release-Datei von AncientVoid (`ancientvoid-contracts-<version>.tgz`,
+  URL in `companion/package.json`, Prüfsumme im Lockfile) — `npm ci` genügt, kein Symlink und kein Nachbar-Checkout.
 - **Seriellen Port öffnen:** `SupplementaryGroups=` gilt nur für System-Units, `sg` fehlt. Der Benutzer steht in `uucp`
   (`/etc/group`), die Login-Sitzung kennt die Gruppe aber nicht; `newgrp uucp` liest Befehle von stdin.
 - **Socket:** Der Unix-Socket-Pfad darf höchstens ~107 Zeichen haben; `VOIDWARDEN_SOCK=%t/voidwarden.sock` setzen.
